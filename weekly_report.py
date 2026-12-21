@@ -3,13 +3,21 @@ import json
 import glob
 import smtplib
 import requests
+from urllib.parse import urlparse
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 from fpdf import FPDF
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from google.analytics.data_v1beta import BetaAnalyticsDataClient
-from google.analytics.data_v1beta.types import DateRange, Metric, Dimension, FilterExpression, Filter, RunReportRequest
+from google.analytics.data_v1beta.types import (
+    DateRange,
+    Metric,
+    FilterExpression,
+    FilterExpressionList,
+    Filter,
+    RunReportRequest,
+)
 
 SITES_CONFIG = json.loads(os.environ["SITES_CONFIG"])
 GOOGLE_OAUTH_INFO = json.loads(os.environ["GOOGLE_OAUTH_JSON"])
@@ -88,11 +96,30 @@ def get_gsc_metrics(site):
 def get_ga4_metrics(site):
     client = BetaAnalyticsDataClient(credentials=get_google_creds())
     prop = f"properties/{site['ga4_property_id']}"
+    hostname = urlparse(site["wp_url"]).netloc.replace("www.", "")
+
+    host_filter = FilterExpression(
+        filter=Filter(
+            field_name="hostName",
+            string_filter=Filter.StringFilter(
+                match_type=Filter.StringFilter.MatchType.CONTAINS,
+                value=hostname
+            )
+        )
+    )
+
+    organic_filter = FilterExpression(
+        filter=Filter(
+            field_name="sessionDefaultChannelGroup",
+            string_filter=Filter.StringFilter(value="Organic Search")
+        )
+    )
 
     def run_ga(start_days_ago, end_days_ago):
         req = RunReportRequest(
             property=prop,
             date_ranges=[DateRange(start_date=f"{start_days_ago}daysAgo", end_date=f"{end_days_ago}daysAgo")],
+            dimension_filter=host_filter,
             metrics=[
                 Metric(name="activeUsers"),
                 Metric(name="sessions"),
@@ -102,24 +129,23 @@ def get_ga4_metrics(site):
         res = client.run_report(req)
         if not res.rows:
             return {"users": 0, "sessions": 0, "pageviews": 0}
-        vals = res.rows[0].metric_values
-        return {"users": int(vals[0].value), "sessions": int(vals[1].value), "pageviews": int(vals[2].value)}
+        return {
+            "users": sum(int(r.metric_values[0].value) for r in res.rows),
+            "sessions": sum(int(r.metric_values[1].value) for r in res.rows),
+            "pageviews": sum(int(r.metric_values[2].value) for r in res.rows),
+        }
 
     def run_organic(start_days_ago, end_days_ago):
         req = RunReportRequest(
             property=prop,
             date_ranges=[DateRange(start_date=f"{start_days_ago}daysAgo", end_date=f"{end_days_ago}daysAgo")],
-            dimensions=[Dimension(name="sessionDefaultChannelGroup")],
             dimension_filter=FilterExpression(
-                filter=Filter(
-                    field_name="sessionDefaultChannelGroup",
-                    string_filter=Filter.StringFilter(value="Organic Search")
-                )
+                and_group=FilterExpressionList(expressions=[host_filter, organic_filter])
             ),
             metrics=[Metric(name="sessions")]
         )
         res = client.run_report(req)
-        return int(res.rows[0].metric_values[0].value) if res.rows else 0
+        return sum(int(r.metric_values[0].value) for r in res.rows) if res.rows else 0
 
     curr = run_ga(7, 1)
     prev = run_ga(14, 8)
