@@ -317,7 +317,7 @@ Pay special attention to the Business Address, Phone Code, Postcode, Domain (.co
 Website Raw Data:
 {chr(10).join(raw_info)[:6500]}
 
-Extract a clean, accurate Brand Profile in STRICT JSON with keys:
+Extract a clean, accurate Brand Profile in STRICT JSON object with keys:
 - "what_we_do": concise 2-3 sentence summary of what this business actually does
 - "business_address": exact physical address / city / postcode / phone location found on website (or "Not listed")
 - "location_country": exact target country derived from the address/domain (e.g. "Australia", "India", "United States")
@@ -326,7 +326,10 @@ Extract a clean, accurate Brand Profile in STRICT JSON with keys:
 - "allowed_topics": comma-separated list of ideal local country-targeted SEO blog topics for this business
 - "forbidden_topics": comma-separated list of off-topic/spam subjects to strictly avoid (always include Casino, Gambling, Betting, Adult, Crypto Scams)
 """
-    return call_gemini_json(prompt)
+    out = call_gemini_json(prompt)
+    if isinstance(out, list) and out:
+        out = out[0]
+    return out if isinstance(out, dict) else {}
 
 
 def fetch_all_wp_posts(site, max_pages=3):
@@ -389,7 +392,8 @@ Return STRICT JSON:
 }}
 """
         res = call_gemini_json(prompt)
-        res_map = {item["id"]: item for item in res.get("results", [])}
+        items = res if isinstance(res, list) else res.get("results", [])
+        res_map = {item["id"]: item for item in items if isinstance(item, dict) and "id" in item}
         for p in chunk:
             r_item = res_map.get(p["id"], {"relevant": True, "reason": "Unchecked"})
             entry = {
