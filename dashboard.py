@@ -4,6 +4,7 @@ import base64
 import socket
 import hashlib
 import requests
+import pandas as pd
 import streamlit as st
 import urllib3.util.connection as urllib3_cn
 from datetime import datetime, timedelta
@@ -22,30 +23,74 @@ from google.analytics.data_v1beta.types import (
 
 urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
 
-st.set_page_config(page_title="SEO Command Center", page_icon="🚀", layout="wide")
+st.set_page_config(
+    page_title="RankPulse AI — SEO Command Center",
+    page_icon="⚡",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
 
+# --- Modern 2026 SaaS Styling ---
 st.markdown("""
 <style>
-    .block-container { padding-top: 1.4rem; padding-bottom: 2.5rem; max-width: 1220px; }
-    .hero-banner {
-        background: linear-gradient(125deg, #0f172a 0%, #1e3a8a 55%, #0284c7 100%);
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    .block-container { padding-top: 1.4rem; padding-bottom: 3rem; max-width: 1280px; }
+
+    /* Sidebar polish */
+    section[data-testid="stSidebar"] {
+        border-right: 1px solid rgba(148, 163, 184, 0.18);
+    }
+
+    /* Hero / Page Header */
+    .saas-header {
+        background: linear-gradient(135deg, #0b1120 0%, #172554 55%, #0369a1 100%);
+        border: 1px solid rgba(56, 189, 248, 0.25);
         color: #ffffff;
-        padding: 1.6rem 2rem;
-        border-radius: 16px;
+        padding: 1.5rem 2rem;
+        border-radius: 18px;
         margin-bottom: 1.5rem;
-        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.16);
+        box-shadow: 0 12px 30px rgba(2, 6, 23, 0.18);
     }
-    .hero-banner h1 { margin: 0; font-size: 1.9rem; font-weight: 700; color: #ffffff; letter-spacing: -0.02em; }
-    .hero-banner p { margin: 0.4rem 0 0; color: #e2e8f0; font-size: 0.95rem; }
+    .saas-header-title { font-size: 1.65rem; font-weight: 700; margin: 0; letter-spacing: -0.025em; color: #f8fafc; }
+    .saas-header-sub { font-size: 0.92rem; color: #bae6fd; margin-top: 0.35rem; }
+
+    /* KPI Cards */
     div[data-testid="stMetric"] {
-        background: rgba(148, 163, 184, 0.08);
-        border: 1px solid rgba(148, 163, 184, 0.22);
-        padding: 0.9rem 1.1rem;
-        border-radius: 12px;
+        background: rgba(148, 163, 184, 0.06);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        padding: 1rem 1.2rem;
+        border-radius: 14px;
+        transition: transform 0.15s ease, border-color 0.15s ease;
     }
+    div[data-testid="stMetric"]:hover {
+        border-color: rgba(56, 189, 248, 0.5);
+    }
+
+    /* Status Pills */
+    .pill {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 0.28rem 0.72rem; border-radius: 999px;
+        font-size: 0.78rem; font-weight: 600; letter-spacing: 0.01em;
+    }
+    .pill-ok { background: rgba(34, 197, 94, 0.14); color: #16a34a; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .pill-err { background: rgba(239, 68, 68, 0.14); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .pill-warn { background: rgba(245, 158, 11, 0.14); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .pill-info { background: rgba(59, 130, 246, 0.14); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.35); }
+
+    .status-row {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 0.65rem 0.9rem; border-radius: 10px;
+        background: rgba(148, 163, 184, 0.05);
+        border: 1px solid rgba(148, 163, 184, 0.15);
+        margin-bottom: 0.5rem;
+    }
+    .status-label { font-weight: 600; font-size: 0.88rem; }
+    .status-detail { font-size: 0.82rem; opacity: 0.85; margin-top: 0.15rem; }
 </style>
 """, unsafe_allow_html=True)
 
+# --- Secrets ---
 PANEL_PASSWORD = st.secrets["PANEL_PASSWORD"].strip()
 GITHUB_TOKEN = st.secrets["GITHUB_TOKEN"].strip()
 GITHUB_REPO = st.secrets["GITHUB_REPO"].strip()
@@ -64,20 +109,26 @@ if "authenticated" not in st.session_state:
     st.session_state["authenticated"] = False
 
 if not st.session_state["authenticated"]:
-    _, col_m, _ = st.columns([1, 1.3, 1])
+    st.write("")
+    st.write("")
+    _, col_m, _ = st.columns([1, 1.15, 1])
     with col_m:
         st.markdown(
-            "<div class='hero-banner'><h1>🔐 SEO Command Center</h1>"
-            "<p>Sign in to monitor, optimize, and manage your automated WordPress SEO sites</p></div>",
+            "<div class='saas-header'>"
+            "<div class='saas-header-title'>⚡ RankPulse AI</div>"
+            "<div class='saas-header-sub'>Autonomous WordPress SEO & Analytics Command Center</div>"
+            "</div>",
             unsafe_allow_html=True,
         )
-        pwd = st.text_input("Panel Password", type="password", placeholder="Enter your admin password...")
-        if st.button("Sign In", type="primary", use_container_width=True):
-            if pwd == PANEL_PASSWORD:
-                st.session_state["authenticated"] = True
-                st.rerun()
-            else:
-                st.error("Invalid password. Please try again.")
+        with st.container(border=True):
+            st.subheader("Sign in to Workspace")
+            pwd = st.text_input("Admin Password", type="password", placeholder="Enter your panel password...")
+            if st.button("Sign In →", type="primary", use_container_width=True):
+                if pwd == PANEL_PASSWORD:
+                    st.session_state["authenticated"] = True
+                    st.rerun()
+                else:
+                    st.error("Invalid password. Please try again.")
     st.stop()
 
 
@@ -165,7 +216,7 @@ def get_google_creds():
     )
 
 
-# --- Live Diagnostic Helpers ---
+# --- Health Checks ---
 def check_gemini():
     models = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
     for m in models:
@@ -184,7 +235,7 @@ def check_gemini():
             return False, f"HTTP {r.status_code}"
         except Exception:
             continue
-    return False, "Temporarily busy (503/404) — automatic retry active"
+    return False, "High demand (503) — auto-retry enabled"
 
 
 def check_wordpress(site):
@@ -199,7 +250,7 @@ def check_wordpress(site):
         }
         me_r = requests.get(f"{base}/wp-json/wp/v2/users/me", headers=headers, timeout=20)
         if me_r.status_code != 200:
-            return False, f"Auth Failed (HTTP {me_r.status_code}) — Update Application Password or WPCode snippet"
+            return False, f"Auth Failed (HTTP {me_r.status_code}) — check App Password or WPCode"
         user_name = me_r.json().get("name", site["wp_user"])
 
         r = requests.get(f"{base}/wp-json/wp/v2/posts?per_page=1&status=publish", headers=headers, timeout=20)
@@ -207,10 +258,10 @@ def check_wordpress(site):
             return False, f"Posts read error (HTTP {r.status_code})"
         posts = r.json()
         if posts and "meta" in posts[0] and "rank_math_title" in posts[0]["meta"]:
-            return True, f"Authenticated ({user_name}) & Rank Math Bridge Active"
-        return True, f"Authenticated ({user_name}) — Rank Math Bridge needs check"
+            return True, f"Authenticated ({user_name}) + Rank Math Ready"
+        return True, f"Authenticated ({user_name}) — check Rank Math snippet"
     except Exception as e:
-        return False, str(e)[:140]
+        return False, str(e)[:120]
 
 
 def check_gsc(site):
@@ -226,10 +277,10 @@ def check_gsc(site):
         if rows:
             clicks = int(rows[0].get("clicks", 0))
             impr = int(rows[0].get("impressions", 0))
-            return True, f"{clicks} clicks | {impr} impressions (7d)", clicks, impr
+            return True, f"{clicks:,} clicks · {impr:,} impr (7d)", clicks, impr
         return True, "Connected (0 clicks in 7d)", 0, 0
     except Exception as e:
-        return False, str(e)[:140], 0, 0
+        return False, str(e)[:120], 0, 0
 
 
 def check_ga4(site):
@@ -261,51 +312,98 @@ def check_ga4(site):
             )
             tot_res = client.run_report(tot_req)
             tot_u = sum(int(r.metric_values[0].value) for r in tot_res.rows) if tot_res.rows else 0
-            return True, f"0 users on {hostname} (Property total: {tot_u})", users, sessions
-        return True, f"{users} users | {sessions} sessions (7d)", users, sessions
+            return True, f"0 users on {hostname} (Property: {tot_u})", users, sessions
+        return True, f"{users:,} users · {sessions:,} sessions (7d)", users, sessions
     except Exception as e:
-        return False, str(e)[:140], 0, 0
+        return False, str(e)[:120], 0, 0
 
 
 @st.cache_data(ttl=600)
-def fetch_gsc_details(site_json):
+def fetch_gsc_analytics(site_json):
     site = json.loads(site_json)
     service = build("searchconsole", "v1", credentials=get_google_creds())
     end_d = (datetime.utcnow() - timedelta(days=3)).strftime("%Y-%m-%d")
-    start_d = (datetime.utcnow() - timedelta(days=9)).strftime("%Y-%m-%d")
+    start_7d = (datetime.utcnow() - timedelta(days=9)).strftime("%Y-%m-%d")
+    start_14d = (datetime.utcnow() - timedelta(days=16)).strftime("%Y-%m-%d")
 
     tot = service.searchanalytics().query(
-        siteUrl=site["gsc_url"], body={"startDate": start_d, "endDate": end_d}
+        siteUrl=site["gsc_url"], body={"startDate": start_7d, "endDate": end_d}
+    ).execute().get("rows", [])
+
+    daily = service.searchanalytics().query(
+        siteUrl=site["gsc_url"],
+        body={"startDate": start_14d, "endDate": end_d, "dimensions": ["date"]},
     ).execute().get("rows", [])
 
     queries = service.searchanalytics().query(
         siteUrl=site["gsc_url"],
-        body={"startDate": start_d, "endDate": end_d, "dimensions": ["query"], "rowLimit": 10},
+        body={"startDate": start_7d, "endDate": end_d, "dimensions": ["query"], "rowLimit": 15},
     ).execute().get("rows", [])
 
     pages = service.searchanalytics().query(
         siteUrl=site["gsc_url"],
-        body={"startDate": start_d, "endDate": end_d, "dimensions": ["page"], "rowLimit": 10},
+        body={"startDate": start_7d, "endDate": end_d, "dimensions": ["page"], "rowLimit": 15},
     ).execute().get("rows", [])
 
-    return tot, queries, pages
+    return tot, daily, queries, pages
 
 
-# --- Load Sites ---
+def render_pill(ok, label_ok="Operational", label_err="Action Needed"):
+    if ok:
+        return f"<span class='pill pill-ok'>● {label_ok}</span>"
+    return f"<span class='pill pill-err'>● {label_err}</span>"
+
+
+# --- Load State ---
 sites, sites_sha, gh_sync_err = load_sites()
 
-# --- Header ---
-h_col1, h_col2 = st.columns([5, 1])
-with h_col1:
-    st.markdown(f"""
-    <div class="hero-banner">
-        <h1>🚀 Automated WordPress SEO Command Center</h1>
-        <p>Autonomous On-Page SEO &bull; 3-Day AI Blog Publisher &bull; Weekly PDF Reporter &nbsp;|&nbsp; Active Websites: <b>{len(sites)}</b></p>
-    </div>
-    """, unsafe_allow_html=True)
-with h_col2:
-    st.write("")
-    st.write("")
+# --- Sidebar Navigation ---
+with st.sidebar:
+    st.markdown("## ⚡ RankPulse AI")
+    st.caption(f"Workspace: `{GITHUB_REPO}`")
+    st.divider()
+
+    page = st.radio(
+        "Navigation",
+        [
+            "🩺 Overview & Health",
+            "📈 SEO Analytics",
+            "📋 AI Activity Feed",
+            "⚙️ Websites & Credentials",
+        ],
+        label_visibility="collapsed",
+    )
+
+    st.divider()
+    st.markdown("**Quick Triggers**")
+    if st.button("🚀 Run Daily SEO Agent", type="primary", use_container_width=True):
+        r = requests.post(
+            f"https://api.github.com/repos/{GITHUB_REPO}/actions/workflows/daily_seo.yml/dispatches",
+            headers=GH_HEADERS,
+            json={"ref": "main"},
+            timeout=20,
+        )
+        if r.status_code == 204:
+            st.toast("Daily SEO Agent started!", icon="🚀")
+            st.success("Triggered! Check Activity Feed in ~1 min.")
+        else:
+            st.error(f"Trigger failed: HTTP {r.status_code}")
+
+    if st.button("📄 Send Weekly PDF Report", use_container_width=True):
+        r = requests.post(
+            f"https://api.github.com/repos/{GITHUB_REPO}/actions/workflows/weekly_report.yml/dispatches",
+            headers=GH_HEADERS,
+            json={"ref": "main"},
+            timeout=20,
+        )
+        if r.status_code == 204:
+            st.toast("Weekly PDF Report started!", icon="📄")
+            st.success("Report triggered! Check inbox in ~1 min.")
+        else:
+            st.error(f"Trigger failed: HTTP {r.status_code}")
+
+    st.divider()
+    st.caption(f"Active Sites: **{len(sites)}**")
     if st.button("🔒 Sign Out", use_container_width=True):
         st.session_state["authenticated"] = False
         st.rerun()
@@ -313,25 +411,28 @@ with h_col2:
 if gh_sync_err:
     st.warning(f"⚠️ GitHub Sync Notice: `{gh_sync_err}`")
 
-tab1, tab2, tab3, tab4 = st.tabs([
-    "🩺 System Health",
-    "📈 SEO Analytics",
-    "📋 Daily Work Logs",
-    "⚙️ Websites & Credentials",
-])
+# =========================================================
+# PAGE 1: OVERVIEW & HEALTH
+# =========================================================
+if page == "🩺 Overview & Health":
+    st.markdown(
+        f"<div class='saas-header'>"
+        f"<div class='saas-header-title'>Command Overview & System Health</div>"
+        f"<div class='saas-header-sub'>Real-time API diagnostics, WordPress authentication, and organic visibility across {len(sites)} websites</div>"
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
-# --- TAB 1: SYSTEM HEALTH ---
-with tab1:
-    c_btn, c_info = st.columns([1.2, 3])
-    with c_btn:
-        run_check = st.button("🔄 Run Full Health Check", type="primary", use_container_width=True)
-    with c_info:
-        st.caption("Verify live connectivity for Gemini AI, WordPress Authentication, Rank Math Bridge, Search Console, and GA4.")
+    col_act, col_note = st.columns([1.2, 3])
+    with col_act:
+        run_check = st.button("🔄 Run Live Diagnostics", type="primary", use_container_width=True)
+    with col_note:
+        st.caption("Tests live connectivity for Gemini AI, WordPress Auth, Rank Math REST Bridge, Search Console, and GA4.")
 
-    if run_check:
-        with st.spinner("Testing all APIs and website connections..."):
+    if run_check or "health_cache" not in st.session_state:
+        with st.spinner("Running live diagnostics across all services..."):
             ok_g, msg_g = check_gemini()
-            site_results = []
+            results = []
             tot_clicks, tot_impr, tot_users = 0, 0, 0
             for s in sites:
                 ok_wp, msg_wp = check_wordpress(s)
@@ -340,106 +441,208 @@ with tab1:
                 tot_clicks += cl
                 tot_impr += im
                 tot_users += us
-                site_results.append((s, ok_wp, msg_wp, ok_gsc, msg_gsc, ok_ga, msg_ga))
+                results.append({
+                    "site": s,
+                    "wp": (ok_wp, msg_wp),
+                    "gsc": (ok_gsc, msg_gsc),
+                    "ga": (ok_ga, msg_ga),
+                })
+            st.session_state["health_cache"] = {
+                "gemini": (ok_g, msg_g),
+                "results": results,
+                "clicks": tot_clicks,
+                "impr": tot_impr,
+                "users": tot_users,
+                "checked_at": datetime.utcnow().strftime("%H:%M:%S UTC"),
+            }
 
-        k1, k2, k3, k4 = st.columns(4)
-        k1.metric("Gemini AI Engine", "Online" if ok_g else "Attention")
-        k2.metric("Active Websites", f"{len(sites)}")
-        k3.metric("7-Day Google Clicks", f"{tot_clicks:,}", f"{tot_impr:,} impressions")
-        k4.metric("7-Day GA4 Users", f"{tot_users:,}")
+    hc = st.session_state["health_cache"]
+    ok_g, msg_g = hc["gemini"]
 
-        if ok_g:
-            st.success(f"🤖 **Gemini AI:** {msg_g}")
-        else:
-            st.error(f"🤖 **Gemini AI:** {msg_g}")
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("AI Engine", "Online" if ok_g else "Busy", msg_g)
+    k2.metric("Managed Sites", f"{len(sites)}", "Auto-SEO Active")
+    k3.metric("7-Day Clicks", f"{hc['clicks']:,}", f"{hc['impr']:,} impressions")
+    k4.metric("7-Day GA4 Users", f"{hc['users']:,}", f"Checked {hc['checked_at']}")
 
-        st.subheader("Website Connectivity Status")
-        for s, ok_wp, msg_wp, ok_gsc, msg_gsc, ok_ga, msg_ga in site_results:
-            with st.container(border=True):
-                st.markdown(f"#### 🌐 {s['name']} — [`{s['wp_url']}`]({s['wp_url']})")
-                c1, c2, c3 = st.columns(3)
-                with c1:
-                    if ok_wp:
-                        st.success(f"**WordPress Auth**\n\n{msg_wp}")
-                    else:
-                        st.error(f"**WordPress Auth**\n\n{msg_wp}")
-                with c2:
-                    if ok_gsc:
-                        st.success(f"**Search Console**\n\n{msg_gsc}")
-                    else:
-                        st.error(f"**Search Console**\n\n{msg_gsc}")
-                with c3:
-                    if ok_ga:
-                        st.success(f"**GA4 Analytics**\n\n{msg_ga}")
-                    else:
-                        st.error(f"**GA4 Analytics**\n\n{msg_ga}")
-    else:
-        st.info("Click **Run Full Health Check** to inspect live connectivity across all services.")
-
-# --- TAB 2: SEO ANALYTICS ---
-with tab2:
-    st.subheader("7-Day Google Search Console Performance")
-    if st.button("🔄 Refresh Analytics Data"):
-        st.cache_data.clear()
-
-    for s in sites:
+    st.write("")
+    st.subheader("Service Diagnostics Matrix")
+    for item in hc["results"]:
+        s = item["site"]
+        ok_wp, msg_wp = item["wp"]
+        ok_gsc, msg_gsc = item["gsc"]
+        ok_ga, msg_ga = item["ga"]
         with st.container(border=True):
-            st.markdown(f"### 🌐 {s['name']} (`{s['gsc_url']}`)")
-            try:
-                tot, queries, pages = fetch_gsc_details(json.dumps(s))
-                if tot:
-                    row = tot[0]
-                    m1, m2, m3, m4 = st.columns(4)
-                    m1.metric("Clicks (7d)", int(row.get("clicks", 0)))
-                    m2.metric("Impressions (7d)", int(row.get("impressions", 0)))
-                    m3.metric("Avg CTR", f"{row.get('ctr', 0)*100:.2f}%")
-                    m4.metric("Avg Position", f"{row.get('position', 0):.1f}")
-                else:
-                    st.info("No Search Console data recorded in the last 7 days.")
+            top_l, top_r = st.columns([3, 1])
+            with top_l:
+                st.markdown(f"### 🌐 {s['name']} &nbsp; [`{s['wp_url']}`]({s['wp_url']})")
+            with top_r:
+                all_ok = ok_wp and ok_gsc and ok_ga and ok_g
+                st.markdown(
+                    f"<div style='text-align:right;padding-top:8px'>{render_pill(all_ok, 'All Systems Go', 'Needs Attention')}</div>",
+                    unsafe_allow_html=True,
+                )
 
-                col_q, col_p = st.columns(2)
-                with col_q:
-                    st.markdown("**Top Search Keywords**")
-                    if queries:
-                        st.dataframe(
-                            [
-                                {
-                                    "Keyword": q["keys"][0],
-                                    "Clicks": int(q.get("clicks", 0)),
-                                    "Impressions": int(q.get("impressions", 0)),
-                                    "Position": round(q.get("position", 0), 1),
-                                }
-                                for q in queries
-                            ],
-                            use_container_width=True,
-                            hide_index=True,
-                        )
-                    else:
-                        st.caption("No keyword data available yet.")
-                with col_p:
-                    st.markdown("**Top Pages**")
-                    if pages:
-                        st.dataframe(
-                            [
-                                {
-                                    "Page URL": p["keys"][0].replace(s["wp_url"], "") or "/",
-                                    "Clicks": int(p.get("clicks", 0)),
-                                    "Impressions": int(p.get("impressions", 0)),
-                                    "CTR %": round(p.get("ctr", 0) * 100, 2),
-                                }
-                                for p in pages
-                            ],
-                            use_container_width=True,
-                            hide_index=True,
-                        )
-                    else:
-                        st.caption("No page data available yet.")
-            except Exception as e:
-                st.error(f"Could not load GSC data for {s['name']}: {e}")
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                st.markdown(
+                    f"<div class='status-row'><div><div class='status-label'>WordPress Auth</div>"
+                    f"<div class='status-detail'>{msg_wp}</div></div>"
+                    f"{render_pill(ok_wp, 'OK', '401/Err')}</div>",
+                    unsafe_allow_html=True,
+                )
+            with c2:
+                st.markdown(
+                    f"<div class='status-row'><div><div class='status-label'>Search Console</div>"
+                    f"<div class='status-detail'>{msg_gsc}</div></div>"
+                    f"{render_pill(ok_gsc, 'Synced', 'Error')}</div>",
+                    unsafe_allow_html=True,
+                )
+            with c3:
+                st.markdown(
+                    f"<div class='status-row'><div><div class='status-label'>GA4 Analytics</div>"
+                    f"<div class='status-detail'>{msg_ga}</div></div>"
+                    f"{render_pill(ok_ga, 'Synced', 'Error')}</div>",
+                    unsafe_allow_html=True,
+                )
 
-# --- TAB 3: DAILY WORK LOGS ---
-with tab3:
-    st.subheader("Daily Automated SEO Execution Logs")
+    st.write("")
+    st.subheader("Recent GitHub Actions Runs")
+    runs_r = requests.get(f"https://api.github.com/repos/{GITHUB_REPO}/actions/runs?per_page=6", headers=GH_HEADERS, timeout=20)
+    if runs_r.status_code == 200:
+        run_rows = []
+        for run in runs_r.json().get("workflow_runs", []):
+            status = run.get("conclusion") or run.get("status")
+            badge = "✅ Success" if status == "success" else ("🟡 Running" if run.get("status") != "completed" else f"❌ {status}")
+            run_rows.append({
+                "Workflow": run["name"],
+                "Run #": run["run_number"],
+                "Status": badge,
+                "Triggered At (UTC)": run["created_at"].replace("T", " ").replace("Z", ""),
+                "Logs": run["html_url"],
+            })
+        st.dataframe(
+            run_rows,
+            use_container_width=True,
+            hide_index=True,
+            column_config={"Logs": st.column_config.LinkColumn("GitHub Run", display_text="Open ↗")},
+        )
+
+# =========================================================
+# PAGE 2: SEO ANALYTICS
+# =========================================================
+elif page == "📈 SEO Analytics":
+    st.markdown(
+        "<div class='saas-header'>"
+        "<div class='saas-header-title'>SEO Performance & Keyword Analytics</div>"
+        "<div class='saas-header-sub'>14-day organic search trends, top ranking queries, and highest-performing landing pages</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+    c_sel, c_ref = st.columns([3, 1])
+    with c_sel:
+        site_names = [s["name"] for s in sites]
+        selected_name = st.selectbox("Select Website", site_names)
+    with c_ref:
+        st.write("")
+        if st.button("🔄 Refresh Data", use_container_width=True):
+            st.cache_data.clear()
+
+    site = next(s for s in sites if s["name"] == selected_name)
+
+    try:
+        tot, daily, queries, pages = fetch_gsc_analytics(json.dumps(site))
+        if tot:
+            row = tot[0]
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("7-Day Clicks", f"{int(row.get('clicks', 0)):,}")
+            m2.metric("7-Day Impressions", f"{int(row.get('impressions', 0)):,}")
+            m3.metric("Average CTR", f"{row.get('ctr', 0)*100:.2f}%")
+            m4.metric("Average Position", f"#{row.get('position', 0):.1f}")
+
+        if daily:
+            st.write("")
+            st.subheader("14-Day Organic Clicks & Impressions Trend")
+            df_daily = pd.DataFrame([
+                {
+                    "Date": d["keys"][0],
+                    "Clicks": int(d.get("clicks", 0)),
+                    "Impressions": int(d.get("impressions", 0)),
+                }
+                for d in daily
+            ]).sort_values("Date")
+            ch1, ch2 = st.columns(2)
+            with ch1:
+                st.caption("Daily Organic Clicks")
+                st.area_chart(df_daily.set_index("Date")[["Clicks"]], color="#2563eb", height=240)
+            with ch2:
+                st.caption("Daily Search Impressions")
+                st.area_chart(df_daily.set_index("Date")[["Impressions"]], color="#0ea5e9", height=240)
+
+        st.write("")
+        col_q, col_p = st.columns(2)
+        with col_q:
+            st.subheader("Top Ranking Keywords (7d)")
+            if queries:
+                max_imp = max(int(q.get("impressions", 1)) for q in queries) or 1
+                st.dataframe(
+                    [
+                        {
+                            "Keyword": q["keys"][0],
+                            "Clicks": int(q.get("clicks", 0)),
+                            "Impressions": int(q.get("impressions", 0)),
+                            "Position": round(q.get("position", 0), 1),
+                        }
+                        for q in queries
+                    ],
+                    use_container_width=True,
+                    hide_index=True,
+                    column_config={
+                        "Impressions": st.column_config.ProgressColumn("Impressions", min_value=0, max_value=max_imp, format="%d"),
+                        "Position": st.column_config.NumberColumn("Avg Pos", format="%.1f"),
+                    },
+                )
+            else:
+                st.info("No keyword data available yet.")
+
+        with col_p:
+            st.subheader("Top Performing Pages (7d)")
+            if pages:
+                st.dataframe(
+                    [
+                        {
+                            "Page": p["keys"][0],
+                            "Clicks": int(p.get("clicks", 0)),
+                            "Impressions": int(p.get("impressions", 0)),
+                            "CTR %": round(p.get("ctr", 0) * 100, 2),
+                        }
+                        for p in pages
+                    ],
+                    use_container_width=True,
+                    hide_index=True,
+                    column_config={
+                        "Page": st.column_config.LinkColumn("Landing Page", display_text="https?://[^/]+(/.*)"),
+                        "CTR %": st.column_config.NumberColumn("CTR", format="%.2f%%"),
+                    },
+                )
+            else:
+                st.info("No landing page data available yet.")
+    except Exception as e:
+        st.error(f"Could not fetch Search Console analytics: {e}")
+
+# =========================================================
+# PAGE 3: AI ACTIVITY FEED
+# =========================================================
+elif page == "📋 AI Activity Feed":
+    st.markdown(
+        "<div class='saas-header'>"
+        "<div class='saas-header-title'>Autonomous AI SEO Activity Feed</div>"
+        "<div class='saas-header-sub'>Daily log of published blogs, Rank Math optimizations, internal links, alt texts, and self-healing diagnostics</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
     logs_r = requests.get(f"https://api.github.com/repos/{GITHUB_REPO}/contents/logs", headers=GH_HEADERS, timeout=20)
     if logs_r.status_code == 200:
         files = sorted(
@@ -447,7 +650,7 @@ with tab3:
             reverse=True,
         )
         if files:
-            selected_file = st.selectbox("Select Execution Date:", files)
+            selected_file = st.selectbox("Select Execution Date", files)
             raw_log, _ = gh_get_file(f"logs/{selected_file}")
             if raw_log:
                 log_data = json.loads(raw_log)
@@ -474,193 +677,179 @@ with tab3:
                                 st.success(f"📈 **Self-Learning Win:** `{w.get('post_title')}` ({w.get('detail')})")
 
                         if blogs:
-                            st.success("📝 **Published SEO Blog Posts:**")
-                            for b in blogs:
-                                img_badge = "🖼️ With Featured Image" if b.get("has_image") else "Text Only"
-                                st.write(f"- **{b.get('post_title')}** (`{b.get('focus_keyword')}` | {img_badge}) → [View Post]({b.get('url')})")
-
-                        if links:
-                            st.info("🔗 **Internal Links Added:**")
-                            for lk in links:
-                                st.write(f"- {lk.get('post_title')} → [View Post]({lk.get('url')})")
+                            st.markdown("**📝 New SEO Blog Posts Published**")
+                            st.dataframe(
+                                [
+                                    {
+                                        "Title": b.get("post_title"),
+                                        "Focus Keyword": b.get("focus_keyword"),
+                                        "Image": "Featured + In-Post" if b.get("has_image") else "None",
+                                        "URL": b.get("url"),
+                                    }
+                                    for b in blogs
+                                ],
+                                use_container_width=True,
+                                hide_index=True,
+                                column_config={"URL": st.column_config.LinkColumn("Post Link", display_text="Open Post ↗")},
+                            )
 
                         if meta_updates:
-                            st.markdown("**Optimized SEO Titles & Meta Descriptions:**")
+                            st.markdown("**✍️ On-Page Title & Meta Optimizations**")
                             st.dataframe(
                                 [
                                     {
                                         "Post": m.get("post_title", "")[:45],
-                                        "Trigger": m.get("reason", ""),
+                                        "Reason": m.get("reason", ""),
                                         "New SEO Title": m.get("new_seo_title", ""),
                                         "New Meta Description": m.get("new_meta_description", ""),
+                                        "URL": m.get("url", ""),
                                     }
                                     for m in meta_updates
                                 ],
                                 use_container_width=True,
                                 hide_index=True,
+                                column_config={"URL": st.column_config.LinkColumn("Link", display_text="Open ↗")},
                             )
 
+                        if links:
+                            st.markdown("**🔗 Contextual Internal Links Added**")
+                            for lk in links:
+                                st.write(f"- {lk.get('post_title')} → [View Post]({lk.get('url')})")
+
                         if alt_fixes:
-                            st.markdown("**Image Alt Texts Updated:**")
+                            st.markdown("**🖼️ Image Alt Texts Generated**")
                             st.dataframe(
-                                [{"Media ID": a.get("media_id"), "Added Alt Text": a.get("alt_text")} for a in alt_fixes],
+                                [{"Media ID": a.get("media_id"), "SEO Alt Text": a.get("alt_text")} for a in alt_fixes],
                                 use_container_width=True,
                                 hide_index=True,
                             )
 
                         if broken_items:
-                            st.warning("🔗 **Broken Outbound Links Detected:**")
+                            st.warning("🔗 **Broken Outbound Links Detected**")
                             for b in broken_items:
                                 for lnk in b.get("links", []):
-                                    st.write(f"- Post: {lnk.get('post')} → Broken URL: `{lnk.get('broken_url')}` ({lnk.get('status')})")
+                                    st.write(f"- Post: {lnk.get('post')} → Broken: `{lnk.get('broken_url')}` ({lnk.get('status')})")
 
                         if warnings:
                             with st.expander(f"⚠️ View {len(warnings)} Warning(s)"):
                                 for w in warnings:
                                     detail = w.get("detail", "")
                                     if "401" in detail or "rest_cannot_edit" in detail:
-                                        st.error("🔑 **WordPress Auth Error (401):** Please update the 24-character Application Password in 'Websites & Credentials' and verify WPCode snippet is Active.")
+                                        st.error("🔑 **WordPress Auth Error (401):** Update the 24-character Application Password in 'Websites & Credentials' and verify WPCode snippet is Active.")
                                     elif "503" in detail:
-                                        st.warning("⏳ **AI Server Busy (503):** Temporary capacity spike — automatic retry active.")
+                                        st.warning("⏳ **AI Capacity Spike (503):** Temporary Gemini load — automatic retry & fallback active.")
                                     else:
                                         st.write(f"- {detail}")
         else:
-            st.info("No execution logs found yet.")
+            st.info("No execution logs found yet. Trigger 'Run Daily SEO Agent' from the sidebar.")
     else:
-        st.info("Logs directory not created yet. Trigger the Daily SEO Agent once.")
+        st.info("Logs folder not found yet.")
 
-# --- TAB 4: WEBSITES & CREDENTIALS ---
-with tab4:
-    c_left, c_right = st.columns([1.35, 1])
+# =========================================================
+# PAGE 4: WEBSITES & CREDENTIALS
+# =========================================================
+elif page == "⚙️ Websites & Credentials":
+    st.markdown(
+        "<div class='saas-header'>"
+        "<div class='saas-header-title'>Websites & Credentials Manager</div>"
+        "<div class='saas-header-sub'>Securely add, edit, or remove WordPress websites. Panel password confirmation is required for all changes.</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
 
-    with c_left:
-        st.subheader("Managed WordPress Websites")
-        for idx, s in enumerate(sites):
-            with st.container(border=True):
-                st.markdown(f"#### {idx+1}. {s['name']} — [`{s['wp_url']}`]({s['wp_url']})")
-                st.caption(
-                    f"WP User: `{s['wp_user']}`  |  GSC: `{s['gsc_url']}`  |  GA4 Property: `{s['ga4_property_id']}`"
-                )
-
-                col_e, col_d = st.columns(2)
-                with col_e:
-                    with st.expander("✏️ Edit Credentials & Settings"):
-                        with st.form(f"edit_form_{idx}"):
-                            e_name = st.text_input("Website Name", value=s["name"])
-                            e_url = st.text_input("WordPress URL", value=s["wp_url"])
-                            e_user = st.text_input("WordPress Username / Email", value=s["wp_user"])
-                            e_pass = st.text_input(
-                                "New Application Password (leave blank to keep current)",
-                                type="password",
-                                placeholder="Paste 24-char Application Password if changing...",
-                            )
-                            e_gsc = st.text_input("GSC Property URL", value=s["gsc_url"])
-                            e_ga4 = st.text_input("GA4 Property ID", value=s["ga4_property_id"])
-                            e_confirm = st.text_input("Enter Panel Password to Confirm Update", type="password")
-                            save_btn = st.form_submit_button("💾 Save Changes", type="primary")
-                            if save_btn:
-                                if e_confirm != PANEL_PASSWORD:
-                                    st.error("Incorrect Panel Password. Changes were NOT saved.")
-                                elif not all([e_name.strip(), e_url.strip(), e_user.strip(), e_gsc.strip(), e_ga4.strip()]):
-                                    st.error("All fields except New Application Password are required.")
-                                else:
-                                    try:
-                                        sites[idx] = {
-                                            "name": e_name.strip(),
-                                            "wp_url": e_url.strip().rstrip("/"),
-                                            "wp_user": e_user.strip(),
-                                            "wp_app_pass": e_pass.strip() if e_pass.strip() else s["wp_app_pass"],
-                                            "gsc_url": e_gsc.strip(),
-                                            "ga4_property_id": e_ga4.strip(),
-                                        }
-                                        save_sites(sites, sha=sites_sha, sync_secret=True)
-                                        st.success(f"Updated {e_name} and synced to GitHub Secrets!")
-                                        st.rerun()
-                                    except Exception as ex:
-                                        st.error(f"Update failed: {ex}")
-
-                with col_d:
-                    with st.expander("🗑️ Delete Website"):
-                        with st.form(f"del_form_{idx}"):
-                            st.warning(f"This will remove **{s['name']}** from automated SEO.")
-                            d_confirm = st.text_input("Enter Panel Password to Confirm Delete", type="password")
-                            del_btn = st.form_submit_button("Confirm Delete")
-                            if del_btn:
-                                if d_confirm != PANEL_PASSWORD:
-                                    st.error("Incorrect Panel Password. Delete cancelled.")
-                                elif len(sites) <= 1:
-                                    st.warning("At least 1 website must remain active.")
-                                else:
-                                    try:
-                                        new_sites = [item for i, item in enumerate(sites) if i != idx]
-                                        save_sites(new_sites, sha=sites_sha, sync_secret=True)
-                                        st.success(f"Removed {s['name']} successfully!")
-                                        st.rerun()
-                                    except Exception as ex:
-                                        st.error(f"Delete failed: {ex}")
-
-        with st.expander("➕ Add New WordPress Website"):
-            st.caption("Ensure Rank Math, the WPCode REST Bridge snippet, and an Application Password are set up on the new site first.")
-            with st.form("add_site_form"):
-                n_name = st.text_input("Website Name (e.g., My Business Blog)")
-                n_url = st.text_input("WordPress URL (e.g., https://example.com)")
-                n_user = st.text_input("WordPress Username / Email")
-                n_pass = st.text_input("WordPress Application Password", type="password")
-                n_gsc = st.text_input("GSC Property URL (e.g., sc-domain:example.com or https://example.com/)")
-                n_ga4 = st.text_input("GA4 Property ID (digits only)")
-                n_confirm = st.text_input("Enter Panel Password to Confirm Add", type="password")
-                submitted = st.form_submit_button("✅ Add Website", type="primary")
-                if submitted:
-                    if n_confirm != PANEL_PASSWORD:
-                        st.error("Incorrect Panel Password. Website was NOT added.")
-                    elif not all([n_name, n_url, n_user, n_pass, n_gsc, n_ga4]):
-                        st.error("Please fill in all fields.")
-                    else:
-                        try:
-                            sites.append({
-                                "name": n_name.strip(),
-                                "wp_url": n_url.strip().rstrip("/"),
-                                "wp_user": n_user.strip(),
-                                "wp_app_pass": n_pass.strip(),
-                                "gsc_url": n_gsc.strip(),
-                                "ga4_property_id": n_ga4.strip(),
-                            })
-                            save_sites(sites, sha=sites_sha, sync_secret=True)
-                            st.success(f"Added {n_name} and synced to GitHub Actions!")
-                            st.rerun()
-                        except Exception as ex:
-                            st.error(f"Save failed: {ex}")
-
-    with c_right:
-        st.subheader("Manual Trigger Controls")
+    for idx, s in enumerate(sites):
         with st.container(border=True):
-            if st.button("🚀 Run Daily SEO Agent Now", type="primary", use_container_width=True):
-                r = requests.post(
-                    f"https://api.github.com/repos/{GITHUB_REPO}/actions/workflows/daily_seo.yml/dispatches",
-                    headers=GH_HEADERS,
-                    json={"ref": "main"},
-                    timeout=20,
-                )
-                if r.status_code == 204:
-                    st.success("Daily SEO Agent triggered! Check 'Daily Work Logs' in ~1 minute.")
-                else:
-                    st.error(f"Trigger failed: HTTP {r.status_code}")
+            st.markdown(f"### {idx+1}. {s['name']} — [`{s['wp_url']}`]({s['wp_url']})")
+            st.caption(
+                f"WP User: `{s['wp_user']}`  ·  GSC Property: `{s['gsc_url']}`  ·  GA4 Property ID: `{s['ga4_property_id']}`"
+            )
 
-            if st.button("📄 Send Weekly PDF Report Now", use_container_width=True):
-                r = requests.post(
-                    f"https://api.github.com/repos/{GITHUB_REPO}/actions/workflows/weekly_report.yml/dispatches",
-                    headers=GH_HEADERS,
-                    json={"ref": "main"},
-                    timeout=20,
-                )
-                if r.status_code == 204:
-                    st.success("Weekly PDF Report triggered! Check your inbox in ~1 minute.")
-                else:
-                    st.error(f"Trigger failed: HTTP {r.status_code}")
+            col_e, col_d = st.columns(2)
+            with col_e:
+                with st.expander("✏️ Edit Credentials & Settings"):
+                    with st.form(f"edit_form_{idx}"):
+                        e_name = st.text_input("Website Name", value=s["name"])
+                        e_url = st.text_input("WordPress URL", value=s["wp_url"])
+                        e_user = st.text_input("WordPress Username / Email", value=s["wp_user"])
+                        e_pass = st.text_input(
+                            "New Application Password (leave blank to keep current)",
+                            type="password",
+                            placeholder="Paste 24-character Application Password if updating...",
+                        )
+                        e_gsc = st.text_input("Search Console URL", value=s["gsc_url"])
+                        e_ga4 = st.text_input("GA4 Property ID", value=s["ga4_property_id"])
+                        e_confirm = st.text_input("Confirm Panel Password to Save", type="password")
+                        save_btn = st.form_submit_button("💾 Save & Sync Changes", type="primary")
+                        if save_btn:
+                            if e_confirm != PANEL_PASSWORD:
+                                st.error("Incorrect Panel Password. Update cancelled.")
+                            elif not all([e_name.strip(), e_url.strip(), e_user.strip(), e_gsc.strip(), e_ga4.strip()]):
+                                st.error("All fields except New Application Password are required.")
+                            else:
+                                try:
+                                    sites[idx] = {
+                                        "name": e_name.strip(),
+                                        "wp_url": e_url.strip().rstrip("/"),
+                                        "wp_user": e_user.strip(),
+                                        "wp_app_pass": e_pass.strip() if e_pass.strip() else s["wp_app_pass"],
+                                        "gsc_url": e_gsc.strip(),
+                                        "ga4_property_id": e_ga4.strip(),
+                                    }
+                                    save_sites(sites, sha=sites_sha, sync_secret=True)
+                                    st.success(f"Updated {e_name} and synced to GitHub Secrets!")
+                                    st.rerun()
+                                except Exception as ex:
+                                    st.error(f"Update failed: {ex}")
 
-        st.subheader("Recent Workflow Executions")
-        runs_r = requests.get(f"https://api.github.com/repos/{GITHUB_REPO}/actions/runs?per_page=8", headers=GH_HEADERS, timeout=20)
-        if runs_r.status_code == 200:
-            for run in runs_r.json().get("workflow_runs", []):
-                icon = "✅" if run.get("conclusion") == "success" else ("🟡" if run.get("status") != "completed" else "❌")
-                st.write(f"{icon} **{run['name']}** (#{run['run_number']}) — `{run.get('conclusion') or run['status']}`")
+            with col_d:
+                with st.expander("🗑️ Delete Website"):
+                    with st.form(f"del_form_{idx}"):
+                        st.warning(f"Confirm permanent removal of **{s['name']}** from automated SEO.")
+                        d_confirm = st.text_input("Enter Panel Password to Confirm Delete", type="password")
+                        del_btn = st.form_submit_button("Confirm Delete")
+                        if del_btn:
+                            if d_confirm != PANEL_PASSWORD:
+                                st.error("Incorrect Panel Password. Deletion cancelled.")
+                            elif len(sites) <= 1:
+                                st.warning("At least 1 active website is required.")
+                            else:
+                                try:
+                                    new_sites = [item for i, item in enumerate(sites) if i != idx]
+                                    save_sites(new_sites, sha=sites_sha, sync_secret=True)
+                                    st.success(f"Removed {s['name']} successfully!")
+                                    st.rerun()
+                                except Exception as ex:
+                                    st.error(f"Delete failed: {ex}")
+
+    st.write("")
+    with st.expander("➕ Add New WordPress Website"):
+        st.caption("Before adding, ensure Rank Math SEO, the WPCode REST Bridge snippet, and an Application Password are active on the new site.")
+        with st.form("add_site_form"):
+            n_name = st.text_input("Website Name (e.g., My Business Blog)")
+            n_url = st.text_input("WordPress URL (e.g., https://example.com)")
+            n_user = st.text_input("WordPress Username / Email")
+            n_pass = st.text_input("WordPress Application Password", type="password")
+            n_gsc = st.text_input("Search Console URL (e.g., sc-domain:example.com or https://example.com/)")
+            n_ga4 = st.text_input("GA4 Property ID (digits only)")
+            n_confirm = st.text_input("Confirm Panel Password to Add Website", type="password")
+            submitted = st.form_submit_button("✅ Add Website", type="primary")
+            if submitted:
+                if n_confirm != PANEL_PASSWORD:
+                    st.error("Incorrect Panel Password. Website was NOT added.")
+                elif not all([n_name, n_url, n_user, n_pass, n_gsc, n_ga4]):
+                    st.error("Please fill in all required fields.")
+                else:
+                    try:
+                        sites.append({
+                            "name": n_name.strip(),
+                            "wp_url": n_url.strip().rstrip("/"),
+                            "wp_user": n_user.strip(),
+                            "wp_app_pass": n_pass.strip(),
+                            "gsc_url": n_gsc.strip(),
+                            "ga4_property_id": n_ga4.strip(),
+                        })
+                        save_sites(sites, sha=sites_sha, sync_secret=True)
+                        st.success(f"Added {n_name} and synced to GitHub Actions!")
+                        st.rerun()
+                    except Exception as ex:
+                        st.error(f"Save failed: {ex}")
