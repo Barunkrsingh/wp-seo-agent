@@ -104,19 +104,21 @@ def call_gemini(prompt):
 def get_site_brand_context(site):
     parts = [f"Website Name: {site['name']}", f"URL: {site['wp_url']}"]
 
-    # Prioritize Saved Brand Memory from Dashboard Scanner
     bp = site.get("brand_profile")
     if isinstance(bp, dict) and bp.get("what_we_do"):
+        country = bp.get("location_country", "")
+        address = bp.get("business_address", "")
         parts.append(
             "SAVED BRAND MEMORY (Primary Source of Truth):\n"
             f"- Business Description: {bp.get('what_we_do', '')}\n"
-            f"- Location / Country: {bp.get('location_country', '')}\n"
+            f"- Business Address: {address}\n"
+            f"- Target Country / Geo-SEO Market: {country}\n"
             f"- Target Audience: {bp.get('target_audience', '')}\n"
             f"- Core Services / Products: {bp.get('core_services', '')}\n"
             f"- Allowed Blog Topics: {bp.get('allowed_topics', '')}\n"
             f"- Forbidden / Off-Topic Niches: {bp.get('forbidden_topics', '')}"
         )
-        return "\n".join(parts), bp.get("forbidden_topics", "")
+        return "\n".join(parts), bp.get("forbidden_topics", ""), country
 
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
@@ -135,7 +137,9 @@ def get_site_brand_context(site):
         home = requests.get(base, headers={"User-Agent": headers["User-Agent"]}, timeout=20)
         if home.ok:
             soup = BeautifulSoup(home.text, "html.parser")
-            for tag in soup(["script", "style", "noscript", "nav", "footer"]):
+            footer = soup.find("footer")
+            footer_text = " ".join(footer.get_text(" ", strip=True).split())[:600] if footer else ""
+            for tag in soup(["script", "style", "noscript"]):
                 tag.decompose()
             if soup.title:
                 parts.append(f"Homepage Title: {soup.title.get_text(strip=True)}")
@@ -145,19 +149,21 @@ def get_site_brand_context(site):
             home_text = " ".join(soup.get_text(" ", strip=True).split())[:1200]
             if home_text:
                 parts.append(f"Homepage Content: {home_text}")
+            if footer_text:
+                parts.append(f"Footer & Address Info: {footer_text}")
     except Exception:
         pass
 
     try:
         pr = requests.get(f"{base}/wp-json/wp/v2/pages?per_page=15&status=publish", headers=headers, timeout=20)
         if pr.ok:
-            priority_keys = ("about", "home", "service", "who-we", "what-we", "contact")
+            priority_keys = ("contact", "about", "home", "service", "location", "who-we")
             pages = pr.json()
             sorted_pages = sorted(
                 pages,
                 key=lambda p: 0 if any(k in p.get("slug", "").lower() for k in priority_keys) else 1
             )
-            for pg in sorted_pages[:4]:
+            for pg in sorted_pages[:5]:
                 ptitle = BeautifulSoup(pg["title"]["rendered"], "html.parser").get_text(strip=True)
                 ptext = " ".join(BeautifulSoup(pg["content"]["rendered"], "html.parser").get_text(" ", strip=True).split())[:700]
                 if ptext:
@@ -165,7 +171,7 @@ def get_site_brand_context(site):
     except Exception:
         pass
 
-    return "\n".join(parts), ""
+    return "\n".join(parts), "", ""
 
 
 def create_fallback_banner(title, site_name, focus_keyword):
@@ -426,7 +432,7 @@ def evaluate_past_optimizations(site, history, actions):
             rec["outcome"] = "needs_retry"
 
 
-def optimize_posts(site, brand_context, forbidden_str, history, actions):
+def optimize_posts(site, brand_context, forbidden_str, country, history, actions):
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
     site_key = site["name"]
@@ -497,10 +503,11 @@ def optimize_posts(site, brand_context, forbidden_str, history, actions):
         content_text = BeautifulSoup(post["content"]["rendered"], "html.parser").get_text()[:1800]
 
         prompt = f"""
-You are an expert SEO specialist for this website:
-{brand_context[:1400]}
+You are an expert Geo-Targeted SEO specialist for this website:
+{brand_context[:1600]}
 
-Optimize the SEO metadata for this WordPress post to maximize Google CTR and rankings.
+Target Country Market: {country or 'Infer from website address/domain'}
+Optimize the SEO metadata for this WordPress post to rank higher and attract organic traffic specifically from {country or 'the website local market'}.
 Post Title: {title_text}
 Target Search Queries from Google Search Console: {queries}
 Reason: {reason}
@@ -508,7 +515,7 @@ Winning Title Styles That Previously Worked On This Site: {winning_examples}
 Content Excerpt: {content_text}
 
 Return STRICT JSON with keys:
-- "seo_title": compelling SEO title (max 58 characters, primary keyword first)
+- "seo_title": compelling SEO title localized for target country (max 58 characters, primary keyword first)
 - "seo_description": persuasive meta description with CTA (135-155 characters)
 - "focus_keyword": primary 2-4 word keyword
 """
@@ -644,7 +651,7 @@ def validate_blog_quality(blog, brand_context, forbidden_str):
     return issues
 
 
-def maybe_publish_blog_post(site, posts, brand_context, forbidden_str, history, actions):
+def maybe_publish_blog_post(site, posts, brand_context, forbidden_str, country, history, actions):
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
     site_key = site["name"]
@@ -682,24 +689,26 @@ def maybe_publish_blog_post(site, posts, brand_context, forbidden_str, history, 
     winning_examples = history[site_key].get("winning_examples", [])
 
     prompt = f"""
-You are an expert SEO content strategist & writer for '{site["name"]}' ({site["wp_url"]}).
+You are an expert Geo-Targeted SEO strategist & content writer for '{site["name"]}' ({site["wp_url"]}).
 
-PRIMARY BRAND IDENTITY (Follow this strictly — write ONLY for this business, location, and audience):
+PRIMARY BRAND IDENTITY & ADDRESS (Read carefully — ALL SEO & content MUST target this exact business & country):
 {brand_context}
 
+Target Country / Market: {country or 'Infer from the website address and domain'}
 Existing Clean Categories: {json.dumps(categories)}
 Existing Clean Post Titles (DO NOT duplicate): {json.dumps(existing_titles)}
 Top Clean Google Search Console Queries: {json.dumps(gsc_queries)}
 Existing Posts for Internal Linking: {json.dumps(existing_links)}
 Winning Title Styles on This Site: {json.dumps(winning_examples)}
 
-Strict On-Page SEO & Niche Rules:
-1. Pick ONE high-value, low-competition topic strictly aligned with the Brand Identity above.
-2. NEVER write about forbidden or unrelated topics (like casino, gambling, betting, slots, crypto scams).
-3. Include the exact Focus Keyword in: the Blog Title, the URL Slug, the SEO Title, the Meta Description, the very first <p> paragraph, and at least one <h2> subheading.
-4. Write 900-1200 words of genuinely helpful, readable HTML using <h2>, <h3>, <p>, <ul><li>, and a helpful FAQ section at the bottom.
-5. Naturally include 2 internal <a href="..."> links to the existing clean posts listed above (if available).
-6. Do NOT invent fake statistics or guarantees.
+Strict Country-Focused & On-Page SEO Rules:
+1. Pick ONE high-value, low-competition topic strictly aligned with the Brand Identity and specifically targeting Google searchers in {country or 'the website address country'}.
+2. Use local spelling, local currency, local examples, and country-specific terminology (e.g., if Australia, use Australian English, AUD, Australian regulations/context — NOT US/other-country advice).
+3. NEVER write about forbidden or unrelated topics (like casino, gambling, betting, slots, crypto scams).
+4. Include the exact Focus Keyword in: the Blog Title, the URL Slug, the SEO Title, the Meta Description, the very first <p> paragraph, and at least one <h2> subheading.
+5. Write 900-1200 words of genuinely helpful, readable HTML using <h2>, <h3>, <p>, <ul><li>, and a helpful FAQ section at the bottom.
+6. Naturally include 2 internal <a href="..."> links to the existing clean posts listed above (if available).
+7. Do NOT invent fake statistics or guarantees.
 
 Return STRICT JSON with keys:
 - "title": engaging SEO blog title containing the focus keyword (50-65 chars)
@@ -717,7 +726,7 @@ Return STRICT JSON with keys:
         issues = validate_blog_quality(blog, brand_context, forbidden_str)
         if issues:
             fix_prompt = f"""
-Fix the following issues in this JSON blog article strictly following the Brand Identity:
+Fix the following issues in this JSON blog article strictly following the Brand Identity & Target Country ({country}):
 Brand Identity: {brand_context[:1500]}
 Issues: {issues}
 Original JSON: {json.dumps(blog)}
@@ -858,11 +867,11 @@ def main():
         site_actions = []
         print(f"Running A-to-Z SEO Agent for: {site['name']}")
         try:
-            brand_context, forbidden_str = get_site_brand_context(site)
-            posts = optimize_posts(site, brand_context, forbidden_str, history, site_actions)
+            brand_context, forbidden_str, country = get_site_brand_context(site)
+            posts = optimize_posts(site, brand_context, forbidden_str, country, history, site_actions)
             if posts is not None:
                 add_internal_links(site, posts, brand_context, forbidden_str, history, site_actions)
-                maybe_publish_blog_post(site, posts, brand_context, forbidden_str, history, site_actions)
+                maybe_publish_blog_post(site, posts, brand_context, forbidden_str, country, history, site_actions)
                 optimize_missing_alt_texts(site, site_actions)
                 check_broken_links(site, site_actions)
         except Exception as e:
