@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import glob
 import smtplib
@@ -21,11 +22,11 @@ from google.analytics.data_v1beta.types import (
 
 SITES_CONFIG = json.loads(os.environ["SITES_CONFIG"])
 GOOGLE_OAUTH_INFO = json.loads(os.environ["GOOGLE_OAUTH_JSON"])
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip()
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
-GMAIL_USER = os.environ["GMAIL_USER"]
-GMAIL_APP_PASSWORD = os.environ["GMAIL_APP_PASSWORD"]
-REPORT_EMAIL = os.environ["REPORT_EMAIL"]
+GMAIL_USER = os.environ["GMAIL_USER"].strip()
+GMAIL_APP_PASSWORD = os.environ["GMAIL_APP_PASSWORD"].strip()
+REPORT_EMAIL = os.environ["REPORT_EMAIL"].strip()
 
 os.makedirs("reports", exist_ok=True)
 
@@ -173,7 +174,8 @@ def load_weekly_actions(site_name):
 
 
 def get_ai_summary(site_name, gsc, ga4, actions):
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    headers = {"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY}
     prompt = f"""
 Summarize this weekly SEO report for '{site_name}' in 4 crisp, practical bullet points (clear simple English).
 Mention traffic/click growth or decline, what the agent did, and 1 priority focus for next week.
@@ -182,7 +184,7 @@ GA4: {json.dumps(ga4)}
 Agent Actions Count: {len(actions)}
 """
     try:
-        r = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=30)
+        r = requests.post(url, headers=headers, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=30)
         r.raise_for_status()
         return r.json()["candidates"][0]["content"]["parts"][0]["text"]
     except Exception:
@@ -210,19 +212,25 @@ def build_pdf(report_data, pdf_path):
         font_family = "Helvetica"
 
     def txt(s):
-        return str(s) if use_unicode else safe_str(s)
+        cleaned = re.sub(r"(\S{55})", r"\1 ", str(s))
+        return cleaned if use_unicode else safe_str(cleaned)
+
+    def write_line(text, h=6):
+        pdf.set_x(pdf.l_margin)
+        pdf.multi_cell(pdf.epw, h, txt(text), new_x="LMARGIN", new_y="NEXT")
 
     pdf.add_page()
     pdf.set_font(font_family, "B", 18)
-    pdf.cell(0, 12, txt("Weekly Automated SEO Performance Report"), new_x="LMARGIN", new_y="NEXT")
+    write_line("Weekly Automated SEO Performance Report", h=10)
     pdf.set_font(font_family, "", 10)
-    pdf.cell(0, 7, txt(f"Generated on: {datetime.utcnow().strftime('%d %B %Y')} (UTC)"), new_x="LMARGIN", new_y="NEXT")
+    write_line(f"Generated on: {datetime.utcnow().strftime('%d %B %Y')} (UTC)", h=7)
     pdf.ln(4)
 
     for site_rep in report_data:
         pdf.set_fill_color(235, 243, 255)
         pdf.set_font(font_family, "B", 14)
-        pdf.cell(0, 10, txt(f"Website: {site_rep['name']} ({site_rep['url']})"), fill=True, new_x="LMARGIN", new_y="NEXT")
+        pdf.set_x(pdf.l_margin)
+        pdf.cell(pdf.epw, 10, txt(f"Website: {site_rep['name']} ({site_rep['url']})"), fill=True, new_x="LMARGIN", new_y="NEXT")
         pdf.ln(2)
 
         gsc = site_rep["gsc"]
@@ -231,34 +239,34 @@ def build_pdf(report_data, pdf_path):
         c_ga, p_ga = ga4["current"], ga4["previous"]
 
         pdf.set_font(font_family, "B", 11)
-        pdf.cell(0, 8, txt(f"1. Google Search Console ({gsc['period']} vs Previous 7 Days)"), new_x="LMARGIN", new_y="NEXT")
+        write_line(f"1. Google Search Console ({gsc['period']} vs Previous 7 Days)", h=8)
         pdf.set_font(font_family, "", 10)
-        pdf.cell(0, 6, txt(f"- Total Clicks: {c_gsc['clicks']} (Prev: {p_gsc['clicks']} | Growth: {pct_change(c_gsc['clicks'], p_gsc['clicks'])})"), new_x="LMARGIN", new_y="NEXT")
-        pdf.cell(0, 6, txt(f"- Impressions: {c_gsc['impressions']} (Prev: {p_gsc['impressions']} | Growth: {pct_change(c_gsc['impressions'], p_gsc['impressions'])})"), new_x="LMARGIN", new_y="NEXT")
-        pdf.cell(0, 6, txt(f"- Avg CTR: {c_gsc['ctr']}% (Prev: {p_gsc['ctr']}%) | Avg Position: {c_gsc['position']} (Prev: {p_gsc['position']})"), new_x="LMARGIN", new_y="NEXT")
+        write_line(f"- Total Clicks: {c_gsc['clicks']} (Prev: {p_gsc['clicks']} | Growth: {pct_change(c_gsc['clicks'], p_gsc['clicks'])})")
+        write_line(f"- Impressions: {c_gsc['impressions']} (Prev: {p_gsc['impressions']} | Growth: {pct_change(c_gsc['impressions'], p_gsc['impressions'])})")
+        write_line(f"- Avg CTR: {c_gsc['ctr']}% (Prev: {p_gsc['ctr']}%) | Avg Position: {c_gsc['position']} (Prev: {p_gsc['position']})")
         pdf.ln(2)
 
         pdf.set_font(font_family, "B", 11)
-        pdf.cell(0, 8, txt("2. Google Analytics 4 (Last 7 Days vs Previous 7 Days)"), new_x="LMARGIN", new_y="NEXT")
+        write_line("2. Google Analytics 4 (Last 7 Days vs Previous 7 Days)", h=8)
         pdf.set_font(font_family, "", 10)
-        pdf.cell(0, 6, txt(f"- Active Users: {c_ga['users']} (Prev: {p_ga['users']} | {pct_change(c_ga['users'], p_ga['users'])})"), new_x="LMARGIN", new_y="NEXT")
-        pdf.cell(0, 6, txt(f"- Total Sessions: {c_ga['sessions']} | Organic Search Sessions: {c_ga['organic_sessions']} (Prev: {p_ga['organic_sessions']})"), new_x="LMARGIN", new_y="NEXT")
-        pdf.cell(0, 6, txt(f"- Pageviews: {c_ga['pageviews']} (Prev: {p_ga['pageviews']})"), new_x="LMARGIN", new_y="NEXT")
+        write_line(f"- Active Users: {c_ga['users']} (Prev: {p_ga['users']} | {pct_change(c_ga['users'], p_ga['users'])})")
+        write_line(f"- Total Sessions: {c_ga['sessions']} | Organic Search Sessions: {c_ga['organic_sessions']} (Prev: {p_ga['organic_sessions']})")
+        write_line(f"- Pageviews: {c_ga['pageviews']} (Prev: {p_ga['pageviews']})")
         pdf.ln(2)
 
         if gsc["top_queries"]:
             pdf.set_font(font_family, "B", 11)
-            pdf.cell(0, 8, txt("3. Top Search Keywords This Week"), new_x="LMARGIN", new_y="NEXT")
+            write_line("3. Top Search Keywords This Week", h=8)
             pdf.set_font(font_family, "", 9)
             for q in gsc["top_queries"]:
-                pdf.cell(0, 6, txt(f"  * {q['query']} -> {q['clicks']} clicks, {q['impr']} impressions"), new_x="LMARGIN", new_y="NEXT")
+                write_line(f"  * {q['query']} -> {q['clicks']} clicks, {q['impr']} impressions")
             pdf.ln(2)
 
         pdf.set_font(font_family, "B", 11)
-        pdf.cell(0, 8, txt(f"4. SEO Agent Work Log ({len(site_rep['actions'])} actions this week)"), new_x="LMARGIN", new_y="NEXT")
+        write_line(f"4. SEO Agent Work Log ({len(site_rep['actions'])} actions this week)", h=8)
         pdf.set_font(font_family, "", 9)
         if not site_rep["actions"]:
-            pdf.cell(0, 6, txt("  * No changes required this week."), new_x="LMARGIN", new_y="NEXT")
+            write_line("  * No changes required this week.")
         else:
             for act in site_rep["actions"][:15]:
                 atype = act.get("type", "")
@@ -270,13 +278,13 @@ def build_pdf(report_data, pdf_path):
                     line = f"[{act['date']}] Found {act.get('count')} broken link(s)"
                 else:
                     line = f"[{act['date']}] {atype}: {act.get('detail', '')[:70]}"
-                pdf.multi_cell(0, 5, txt(f"  * {line}"))
+                write_line(f"  * {line}", h=5)
         pdf.ln(2)
 
         pdf.set_font(font_family, "B", 11)
-        pdf.cell(0, 8, txt("5. AI Weekly Insights & Next Week Focus"), new_x="LMARGIN", new_y="NEXT")
+        write_line("5. AI Weekly Insights & Next Week Focus", h=8)
         pdf.set_font(font_family, "", 9)
-        pdf.multi_cell(0, 5, txt(site_rep["ai_summary"]))
+        write_line(site_rep["ai_summary"], h=5)
         pdf.ln(6)
 
     pdf.output(pdf_path)
