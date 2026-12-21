@@ -1,0 +1,37 @@
+name: Weekly SEO PDF Report
+
+on:
+  schedule:
+    - cron: '30 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  send-weekly-report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install DejaVu Fonts for PDF
+        run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - name: Generate & Email Weekly PDF Report
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SITES_CONFIG: ${{ secrets.SITES_CONFIG }}
+          GOOGLE_OAUTH_JSON: ${{ secrets.GOOGLE_OAUTH_JSON }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          REPORT_EMAIL: ${{ secrets.REPORT_EMAIL }}
+        run: python weekly_report.py
+      - name: Archive PDF Report in Repo
+        run: |
+          git config user.name "SEO Agent Bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add reports/
+          git diff --staged --quiet || git commit -m "chore: weekly SEO report $(date +%F)"
+          git push
