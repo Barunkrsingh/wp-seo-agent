@@ -25,7 +25,6 @@ urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
 
 st.set_page_config(page_title="SEO Command Center", page_icon="🚀", layout="wide")
 
-# --- Modern UI Styling ---
 st.markdown("""
 <style>
     .block-container { padding-top: 1.5rem; padding-bottom: 2rem; max-width: 1200px; }
@@ -39,25 +38,9 @@ st.markdown("""
     }
     .hero-banner h1 { margin: 0; font-size: 1.8rem; color: #ffffff; }
     .hero-banner p { margin: 0.3rem 0 0; color: #cbd5e1; font-size: 0.95rem; }
-    .site-card {
-        border: 1px solid rgba(148, 163, 184, 0.3);
-        border-radius: 12px;
-        padding: 1.2rem 1.4rem;
-        margin-bottom: 1rem;
-        background: rgba(248, 250, 252, 0.04);
-    }
-    .badge-ok {
-        display: inline-block; padding: 0.25rem 0.65rem; border-radius: 999px;
-        background: #dcfce7; color: #166534; font-weight: 600; font-size: 0.82rem;
-    }
-    .badge-err {
-        display: inline-block; padding: 0.25rem 0.65rem; border-radius: 999px;
-        background: #fee2e2; color: #991b1b; font-weight: 600; font-size: 0.82rem;
-    }
 </style>
 """, unsafe_allow_html=True)
 
-# --- Secrets ---
 PANEL_PASSWORD = st.secrets["PANEL_PASSWORD"].strip()
 GITHUB_TOKEN = st.secrets["GITHUB_TOKEN"].strip()
 GITHUB_REPO = st.secrets["GITHUB_REPO"].strip()
@@ -71,7 +54,6 @@ GH_HEADERS = {
     "X-GitHub-Api-Version": "2022-11-28",
 }
 
-# --- Login Gate ---
 if "authenticated" not in st.session_state:
     st.session_state["authenticated"] = False
 
@@ -89,7 +71,6 @@ if not st.session_state["authenticated"]:
     st.stop()
 
 
-# --- Encryption & GitHub Helpers ---
 def get_secret_box():
     key = hashlib.sha256(PANEL_PASSWORD.encode("utf-8")).digest()
     return secret.SecretBox(key)
@@ -173,7 +154,6 @@ def get_google_creds():
     )
 
 
-# --- Health Check Functions ---
 def check_gemini():
     models = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
     for m in models:
@@ -201,13 +181,13 @@ def check_wordpress(site):
         token = base64.b64encode(f"{site['wp_user']}:{site['wp_app_pass']}".encode()).decode()
         headers = {
             "Authorization": f"Basic {token}",
+            "X-WP-Auth": token,
             "Accept": "application/json",
             "User-Agent": "Mozilla/5.0",
         }
-        # Real Auth Check using /users/me
         me_r = requests.get(f"{base}/wp-json/wp/v2/users/me", headers=headers, timeout=20)
         if me_r.status_code != 200:
-            return False, f"Login Failed (HTTP {me_r.status_code}) — Application Password ya WP Username check karein"
+            return False, f"Login Failed (HTTP {me_r.status_code}) — Application Password check karein"
         user_name = me_r.json().get("name", site["wp_user"])
 
         r = requests.get(f"{base}/wp-json/wp/v2/posts?per_page=1&status=publish", headers=headers, timeout=20)
@@ -261,18 +241,26 @@ def check_ga4(site):
         res = client.run_report(req)
         users = sum(int(r.metric_values[0].value) for r in res.rows) if res.rows else 0
         sessions = sum(int(r.metric_values[1].value) for r in res.rows) if res.rows else 0
+        if users == 0:
+            tot_req = RunReportRequest(
+                property=f"properties/{site['ga4_property_id']}",
+                date_ranges=[DateRange(start_date="7daysAgo", end_date="1daysAgo")],
+                metrics=[Metric(name="activeUsers")],
+            )
+            tot_res = client.run_report(tot_req)
+            tot_u = sum(int(r.metric_values[0].value) for r in tot_res.rows) if tot_res.rows else 0
+            return True, f"0 users on {hostname} (Property total: {tot_u})", users, sessions
         return True, f"{users} users | {sessions} sessions (7d)", users, sessions
     except Exception as e:
         return False, str(e)[:140], 0, 0
 
 
-# --- Load Current Sites ---
 sites, sites_sha, gh_sync_err = load_sites()
 
 st.markdown(f"""
 <div class="hero-banner">
     <h1>🚀 WordPress SEO Command Center</h1>
-    <p>Auto SEO Agent + Weekly PDF Reporter &nbsp;|&nbsp; Active Websites: <b>{len(sites)}</b> &nbsp;|&nbsp; Repo: <code>{GITHUB_REPO}</code></p>
+    <p>Auto SEO Agent + 3-Day Auto Blog + Weekly PDF &nbsp;|&nbsp; Active Websites: <b>{len(sites)}</b> &nbsp;|&nbsp; Repo: <code>{GITHUB_REPO}</code></p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -286,7 +274,7 @@ with tab1:
     with c_btn:
         run_check = st.button("🔄 Check All Connections Now", type="primary", use_container_width=True)
     with c_info:
-        st.caption("Yeh button dabakar live check karein ki AI, WordPress Login, GSC aur GA4 sab 100% connected hain ya nahi.")
+        st.caption("Live check karein ki AI, WordPress Login, GSC aur GA4 sab 100% connected hain ya nahi.")
 
     if run_check:
         with st.spinner("Sabhi connections aur traffic check ho rahe hain..."):
@@ -302,7 +290,6 @@ with tab1:
                 tot_users += us
                 site_results.append((s, ok_wp, msg_wp, ok_gsc, msg_gsc, ok_ga, msg_ga))
 
-        # Top KPI Cards
         k1, k2, k3, k4 = st.columns(4)
         k1.metric("🤖 Gemini AI", "Online ✅" if ok_g else "Issue ⚠️")
         k2.metric("🌐 Total Websites", f"{len(sites)} Active")
@@ -335,10 +322,10 @@ with tab1:
                     else:
                         st.error(f"**GA4 Analytics**\n\n{msg_ga}")
     else:
-        st.info("👆 Upar **Check All Connections Now** button dabayein — sabhi sites ka live health aur 7-day traffic ek saath dikh jayega!")
+        st.info("👆 Upar **Check All Connections Now** button dabayein!")
 
 with tab2:
-    st.subheader("📋 Daily Agent Work Summary (Simple View)")
+    st.subheader("📋 Daily Agent Work Summary")
     logs_r = requests.get(f"https://api.github.com/repos/{GITHUB_REPO}/contents/logs", headers=GH_HEADERS, timeout=20)
     if logs_r.status_code == 200:
         files = sorted(
@@ -351,6 +338,8 @@ with tab2:
             if raw_log:
                 log_data = json.loads(raw_log)
                 for s_name, acts in log_data.get("sites", {}).items():
+                    blogs = [a for a in acts if a.get("type") == "blog_published"]
+                    links = [a for a in acts if a.get("type") == "internal_links_added"]
                     meta_updates = [a for a in acts if a.get("type") == "seo_meta_updated"]
                     alt_fixes = [a for a in acts if a.get("type") == "alt_text_fixed"]
                     broken_items = [a for a in acts if a.get("type") == "broken_links_found"]
@@ -358,11 +347,22 @@ with tab2:
 
                     with st.container(border=True):
                         st.markdown(f"### 🌐 {s_name}")
-                        m1, m2, m3, m4 = st.columns(4)
-                        m1.metric("✍️ Meta Updated", len(meta_updates))
-                        m2.metric("🖼️ Alt Text Fixed", len(alt_fixes))
-                        m3.metric("🔗 Broken Links", sum(b.get("count", 0) for b in broken_items))
-                        m4.metric("⚠️ Warnings", len(warnings))
+                        m1, m2, m3, m4, m5 = st.columns(5)
+                        m1.metric("📝 Blogs Published", len(blogs))
+                        m2.metric("✍️ Meta Updated", len(meta_updates))
+                        m3.metric("🔗 Internal Links", len(links))
+                        m4.metric("🖼️ Alt Text Fixed", len(alt_fixes))
+                        m5.metric("⚠️ Warnings", len(warnings))
+
+                        if blogs:
+                            st.success("📝 **New SEO Blog Published:**")
+                            for b in blogs:
+                                st.write(f"- **{b.get('post_title')}** (Keyword: `{b.get('focus_keyword')}`) → [Open Post]({b.get('url')})")
+
+                        if links:
+                            st.info("🔗 **Internal Links Added:**")
+                            for lk in links:
+                                st.write(f"- {lk.get('post_title')} → [View]({lk.get('url')})")
 
                         if meta_updates:
                             st.markdown("**✅ SEO Title & Meta Updated:**")
@@ -389,25 +389,25 @@ with tab2:
                             )
 
                         if broken_items:
-                            st.warning("🔗 **Broken Links Mile Hain (Inhe WordPress mein check karein):**")
+                            st.warning("🔗 **Broken Links Mile Hain:**")
                             for b in broken_items:
                                 for lnk in b.get("links", []):
-                                    st.write(f"- Post: {lnk.get('post')} → Broken Link: `{lnk.get('broken_url')}` ({lnk.get('status')})")
+                                    st.write(f"- Post: {lnk.get('post')} → Broken: `{lnk.get('broken_url')}` ({lnk.get('status')})")
 
                         if warnings:
                             with st.expander(f"⚠️ {len(warnings)} Warning(s) Dekhein"):
                                 for w in warnings:
                                     detail = w.get("detail", "")
                                     if "401" in detail or "rest_cannot_edit" in detail:
-                                        st.error("🔑 **WordPress Edit Permission Error (401):** `SITES_CONFIG` mein 24-akshar wala Application Password check karein (normal login password kaam nahi karta).")
+                                        st.error("🔑 **WordPress Edit Permission Error (401):** `SITES_CONFIG` mein 24-akshar wala Application Password check karein.")
                                     elif "503" in detail:
-                                        st.warning("⏳ **AI Server Busy (503):** Gemini temporary busy tha — agle run mein khud retry ho jayega.")
+                                        st.warning("⏳ **AI Server Busy (503):** Gemini temporary busy tha — agle run mein retry ho jayega.")
                                     else:
                                         st.write(f"- {detail}")
         else:
             st.info("Abhi tak koi daily log file nahi mili.")
     else:
-        st.info("Abhi `logs/` folder nahi mila. Pehle ek baar Daily SEO Agent run karein.")
+        st.info("Abhi `logs/` folder nahi mila.")
 
 with tab3:
     c_left, c_right = st.columns([1.2, 1])
