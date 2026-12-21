@@ -3,62 +3,88 @@
   "sites": {
     "Prime Mentor": [
       {
-        "type": "warning",
-        "detail": "Post 5384 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
+        "type": "seo_meta_updated",
+        "post_title": "Daily Free Game Casino",
+        "url": "https://primementor.com.au/daily-free-game-casino/",
+        "reason": "Missing SEO Title/Description",
+        "new_seo_title": "Daily Free Game Casino: Play & Win Free Spins",
+        "new_meta_description": "Discover the best daily free game casino offers. Play top slots, unlock free spins bonuses, and maximize your winnings today. Click to play now!"
       },
       {
-        "type": "warning",
-        "detail": "Post 5383 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
+        "type": "seo_meta_updated",
+        "post_title": "Daily Free Game Casino",
+        "url": "https://primementor.com.au/daily-free-game-casino/",
+        "reason": "Missing SEO Title/Description",
+        "new_seo_title": "Daily Free Game Casino: Play & Win Free Spins",
+        "new_meta_description": "Discover the best daily free game casino options. Unlock free spins, play top slots, and maximize your winning chances online today. Click to play!"
       },
       {
-        "type": "warning",
-        "detail": "Post 5382 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
+        "type": "internal_links_added",
+        "post_title": "Daily Free Game Casino",
+        "url": "https://primementor.com.au/daily-free-game-casino/"
       },
       {
-        "type": "warning",
-        "detail": "Internal link HTTP 401 for post 5384"
+        "type": "blog_published",
+        "post_title": "2026 PayID Casino Guide: Fast & Secure Payments",
+        "url": "https://primementor.com.au/2026-payid-casino-guide/",
+        "focus_keyword": "2026 payid casino guide",
+        "has_image": true
       },
       {
-        "type": "warning",
-        "detail": "Auto blog publish HTTP 401: {\"code\":\"rest_cannot_create\",\"message\":\"Sorry, you are not allowed to create posts as this user.\",\"data\":{\"status\":401}}"
+        "type": "alt_text_fixed",
+        "media_id": 54,
+        "alt_text": "Contact Prime Mentor for tutoring and educational support services."
       },
       {
-        "type": "warning",
-        "detail": "Alt text HTTP 401 for media 54"
+        "type": "alt_text_fixed",
+        "media_id": 49,
+        "alt_text": "Placeholder image 1"
       },
       {
-        "type": "warning",
-        "detail": "Alt text HTTP 401 for media 49"
+        "type": "alt_text_fixed",
+        "media_id": 48,
+        "alt_text": "Image 2"
       },
       {
-        "type": "warning",
-        "detail": "Alt text HTTP 401 for media 48"
-      },
-      {
-        "type": "warning",
-        "detail": "Alt text HTTP 401 for media 47"
-      },
-      {
-        "type": "warning",
-        "detail": "Alt text HTTP 401 for media 46"
-      },
-      {
-        "type": "warning",
-        "detail": "Alt text HTTP 401 for media 45"
-      },
-      {
-        "type": "warning",
-        "detail": "Alt text HTTP 401 for media 44"
-      },
-      {
-        "type": "warning",
-        "detail": "Alt text HTTP 401 for media 22"
+        "type": "alt_text_fixed",
+        "media_id": 47,
+        "alt_text": "Image 3"
       }
     ],
     "JKR Finance": [
       {
-        "type": "error",
-        "detail": "Failed fetching posts: HTTP 401"
+        "type": "seo_meta_updated",
+        "post_title": "Single Parent Car Loans: What Nobody Tells You Before You Apply",
+        "url": "https://jkrfinance.com/single-parent-car-loans-what-banks-dont-tell-you/",
+        "reason": "Page-2 Boost (Pos 12.7)",
+        "new_seo_title": "Car Loans for Single Mothers: What Lenders Don't Tell You",
+        "new_meta_description": "Need a car loan as a single mother or on Centrelink? Discover how lenders view your income, how bad credit affects approval, and apply with confidence."
+      },
+      {
+        "type": "seo_meta_updated",
+        "post_title": "Car Finance Broker Victoria: Better Rates, No Bank Runaround",
+        "url": "https://jkrfinance.com/car-finance-broker-victoria-better-rates-no-bank-runaround/",
+        "reason": "Missing SEO Title/Description",
+        "new_seo_title": "Car Finance Broker Victoria | Better Rates, 25+ Lenders",
+        "new_meta_description": "Looking for a trusted car finance broker in Victoria? Compare 25+ lenders with JKR Finance for better rates and no bank runaround. Get a free quote today!"
+      },
+      {
+        "type": "internal_links_added",
+        "post_title": "Car Finance Broker Victoria: Better Rates, No Bank Runaround",
+        "url": "https://jkrfinance.com/car-finance-broker-victoria-better-rates-no-bank-runaround/"
+      },
+      {
+        "type": "warning",
+        "detail": "Auto blog generation failed: Gemini HTTP 404 (gemini-2.5-flash): {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the "
+      },
+      {
+        "type": "alt_text_fixed",
+        "media_id": 546,
+        "alt_text": "Untitled design graphic illustration"
+      },
+      {
+        "type": "warning",
+        "detail": "Alt text failed for media 544: Gemini HTTP 404 (gemini-2.5-flash): {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the "
       }
     ]
   }

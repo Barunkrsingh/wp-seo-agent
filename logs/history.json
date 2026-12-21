@@ -1,7 +1,47 @@
 {
   "Prime Mentor": {
-    "internal_linked_posts": [],
-    "winning_examples": []
+    "internal_linked_posts": [
+      "5384"
+    ],
+    "winning_examples": [],
+    "5384": {
+      "updated_at": "2026-12-21T22:19:46.098859",
+      "url": "https://primementor.com.au/daily-free-game-casino/",
+      "seo_title": "Daily Free Game Casino: Play & Win Free Spins",
+      "baseline_ctr": 0.0,
+      "baseline_pos": 99.0,
+      "outcome": "pending"
+    },
+    "5383": {
+      "updated_at": "2026-12-21T22:19:46.098859",
+      "url": "https://primementor.com.au/daily-free-game-casino/",
+      "seo_title": "Daily Free Game Casino: Play & Win Free Spins",
+      "baseline_ctr": 0.0,
+      "baseline_pos": 99.0,
+      "outcome": "pending"
+    },
+    "last_blog_post_at": "2026-12-21T22:20:00.038584"
   },
-  "JKR Finance": {}
+  "JKR Finance": {
+    "winning_examples": [],
+    "560": {
+      "updated_at": "2026-12-21T22:20:51.468182",
+      "url": "https://jkrfinance.com/single-parent-car-loans-what-banks-dont-tell-you/",
+      "seo_title": "Car Loans for Single Mothers: What Lenders Don't Tell You",
+      "baseline_ctr": 0.62,
+      "baseline_pos": 12.7,
+      "outcome": "pending"
+    },
+    "579": {
+      "updated_at": "2026-12-21T22:20:51.468182",
+      "url": "https://jkrfinance.com/car-finance-broker-victoria-better-rates-no-bank-runaround/",
+      "seo_title": "Car Finance Broker Victoria | Better Rates, 25+ Lenders",
+      "baseline_ctr": 0.0,
+      "baseline_pos": 99.0,
+      "outcome": "pending"
+    },
+    "internal_linked_posts": [
+      "579"
+    ]
+  }
 }
