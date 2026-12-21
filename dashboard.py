@@ -1,6 +1,7 @@
 import os
 import io
 import json
+import time
 import base64
 import socket
 import hashlib
@@ -8,6 +9,7 @@ import requests
 import pandas as pd
 import streamlit as st
 import urllib3.util.connection as urllib3_cn
+from bs4 import BeautifulSoup
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 from nacl import encoding, public, secret
@@ -58,7 +60,6 @@ st.markdown("""
         border: 1px solid rgba(148, 163, 184, 0.2);
         padding: 1rem 1.2rem;
         border-radius: 14px;
-        transition: transform 0.15s ease, border-color 0.15s ease;
     }
     div[data-testid="stMetric"]:hover {
         border-color: rgba(56, 189, 248, 0.5);
@@ -208,6 +209,187 @@ def get_google_creds():
     )
 
 
+def wp_headers(site):
+    token = base64.b64encode(f"{site['wp_user']}:{site['wp_app_pass']}".encode()).decode()
+    return {
+        "Authorization": f"Basic {token}",
+        "X-WP-Auth": token,
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0",
+    }
+
+
+def call_gemini_json(prompt):
+    models = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash"]
+    last_err = None
+    for m in models:
+        for _ in range(2):
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent"
+            r = requests.post(
+                url,
+                headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
+                },
+                timeout=45,
+            )
+            if r.ok:
+                return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+            last_err = f"HTTP {r.status_code}: {r.text[:200]}"
+            if r.status_code in (429, 500, 503):
+                time.sleep(2)
+                continue
+            break
+    raise RuntimeError(last_err)
+
+
+def scan_website_brand(site):
+    base = site["wp_url"].rstrip("/")
+    headers = wp_headers(site)
+    raw_info = [f"Site Name: {site['name']}", f"URL: {base}"]
+
+    try:
+        r = requests.get(f"{base}/wp-json", headers=headers, timeout=15)
+        if r.ok:
+            j = r.json()
+            raw_info.append(f"WP Title: {j.get('name', '')} | Tagline: {j.get('description', '')}")
+    except Exception:
+        pass
+
+    try:
+        hr = requests.get(base, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+        if hr.ok:
+            soup = BeautifulSoup(hr.text, "html.parser")
+            for tag in soup(["script", "style", "noscript"]):
+                tag.decompose()
+            if soup.title:
+                raw_info.append(f"Homepage Title: {soup.title.get_text(strip=True)}")
+            meta_desc = soup.find("meta", attrs={"name": "description"})
+            if meta_desc and meta_desc.get("content"):
+                raw_info.append(f"Homepage Meta: {meta_desc['content']}")
+            raw_info.append("Homepage Text: " + " ".join(soup.get_text(" ", strip=True).split())[:1500])
+    except Exception:
+        pass
+
+    try:
+        pr = requests.get(f"{base}/wp-json/wp/v2/pages?per_page=15&status=publish", headers=headers, timeout=20)
+        if pr.ok:
+            for pg in pr.json()[:6]:
+                ptitle = BeautifulSoup(pg["title"]["rendered"], "html.parser").get_text(strip=True)
+                ptext = " ".join(BeautifulSoup(pg["content"]["rendered"], "html.parser").get_text(" ", strip=True).split())[:700]
+                raw_info.append(f"Page ({ptitle}): {ptext}")
+    except Exception:
+        pass
+
+    try:
+        cr = requests.get(f"{base}/wp-json/wp/v2/categories?per_page=20", headers=headers, timeout=15)
+        if cr.ok:
+            cats = [c["name"] for c in cr.json()]
+            raw_info.append(f"Existing Categories: {', '.join(cats)}")
+    except Exception:
+        pass
+
+    prompt = f"""
+Analyze this website's Homepage, About Page, Services, and Categories carefully. Ignore any unrelated spam.
+Website Raw Data:
+{chr(10).join(raw_info)[:6000]}
+
+Extract a clean, accurate Brand Profile in STRICT JSON with keys:
+- "what_we_do": concise 2-3 sentence summary of what this business actually does
+- "location_country": target country/region (e.g. Australia, India, Global)
+- "target_audience": who this website serves
+- "core_services": comma-separated list of core services/products
+- "allowed_topics": comma-separated list of ideal SEO blog topics for this business
+- "forbidden_topics": comma-separated list of off-topic/spam subjects to strictly avoid (always include Casino, Gambling, Betting, Adult, Crypto Scams)
+"""
+    return call_gemini_json(prompt)
+
+
+def fetch_all_wp_posts(site, max_pages=3):
+    base = site["wp_url"].rstrip("/")
+    headers = wp_headers(site)
+    all_posts = []
+    for page_num in range(1, max_pages + 1):
+        r = requests.get(
+            f"{base}/wp-json/wp/v2/posts?per_page=40&page={page_num}&status=publish",
+            headers=headers,
+            timeout=25,
+        )
+        if r.status_code != 200:
+            break
+        batch = r.json()
+        if not batch:
+            break
+        all_posts.extend(batch)
+        if len(batch) < 40:
+            break
+    return all_posts
+
+
+def scan_posts_for_relevance(site, posts):
+    bp = site.get("brand_profile", {})
+    brand_summary = bp.get("what_we_do") or f"{site['name']} ({site['wp_url']})"
+    core_services = bp.get("core_services", "")
+    forbidden = bp.get("forbidden_topics", "Casino, Gambling, Betting, Slots, Unrelated Spam")
+
+    flagged = []
+    relevant = []
+    for i in range(0, len(posts), 20):
+        chunk = posts[i:i + 20]
+        payload = [
+            {
+                "id": p["id"],
+                "title": BeautifulSoup(p["title"]["rendered"], "html.parser").get_text(strip=True),
+                "slug": p["slug"],
+                "excerpt": BeautifulSoup(p["excerpt"]["rendered"], "html.parser").get_text(strip=True)[:140],
+            }
+            for p in chunk
+        ]
+        prompt = f"""
+You are auditing blog posts for website '{site["name"]}' ({site["wp_url"]}).
+Business Identity: {brand_summary}
+Core Services: {core_services}
+Forbidden / Off-Topic Niches: {forbidden}
+
+Classify each post below as relevant (true/false) to this website's genuine business.
+Flag ANY casino, gambling, betting, pharma, adult, or completely off-topic spam posts as relevant=false.
+Posts: {json.dumps(payload)}
+
+Return STRICT JSON:
+{{
+  "results": [
+    {{"id": 123, "relevant": true, "reason": "Matches core niche"}}
+  ]
+}}
+"""
+        res = call_gemini_json(prompt)
+        res_map = {item["id"]: item for item in res.get("results", [])}
+        for p in chunk:
+            r_item = res_map.get(p["id"], {"relevant": True, "reason": "Unchecked"})
+            entry = {
+                "id": p["id"],
+                "title": BeautifulSoup(p["title"]["rendered"], "html.parser").get_text(strip=True),
+                "url": p["link"],
+                "date": p.get("date", "")[:10],
+                "reason": r_item.get("reason", ""),
+            }
+            if not r_item.get("relevant", True):
+                flagged.append(entry)
+            else:
+                relevant.append(entry)
+    return flagged, relevant
+
+
+def delete_wp_post(site, post_id, permanent=False):
+    base = site["wp_url"].rstrip("/")
+    headers = wp_headers(site)
+    url = f"{base}/wp-json/wp/v2/posts/{post_id}" + ("?force=true" if permanent else "")
+    r = requests.delete(url, headers=headers, timeout=25)
+    return r.status_code in (200, 202, 204), f"HTTP {r.status_code}: {r.text[:150]}"
+
+
 def flatten_log_rows(log_data):
     date_str = log_data.get("date", "")
     rows = []
@@ -277,13 +459,7 @@ def check_gemini():
 def check_wordpress(site):
     try:
         base = site["wp_url"].rstrip("/")
-        token = base64.b64encode(f"{site['wp_user']}:{site['wp_app_pass']}".encode()).decode()
-        headers = {
-            "Authorization": f"Basic {token}",
-            "X-WP-Auth": token,
-            "Accept": "application/json",
-            "User-Agent": "Mozilla/5.0",
-        }
+        headers = wp_headers(site)
         me_r = requests.get(f"{base}/wp-json/wp/v2/users/me", headers=headers, timeout=20)
         if me_r.status_code != 200:
             return False, f"Auth Failed (HTTP {me_r.status_code}) — check App Password or WPCode"
@@ -407,6 +583,7 @@ with st.sidebar:
         [
             "🩺 Overview & Health",
             "📈 SEO Analytics",
+            "🔍 Brand & Content Scanner",
             "📋 AI Activity Feed",
             "⚙️ Websites & Credentials",
         ],
@@ -450,6 +627,9 @@ with st.sidebar:
 if gh_sync_err:
     st.warning(f"⚠️ GitHub Sync Notice: `{gh_sync_err}`")
 
+# =========================================================
+# PAGE 1: OVERVIEW & HEALTH
+# =========================================================
 if page == "🩺 Overview & Health":
     st.markdown(
         f"<div class='saas-header'>"
@@ -564,6 +744,9 @@ if page == "🩺 Overview & Health":
             column_config={"Logs": st.column_config.LinkColumn("GitHub Run", display_text="Open ↗")},
         )
 
+# =========================================================
+# PAGE 2: SEO ANALYTICS
+# =========================================================
 elif page == "📈 SEO Analytics":
     st.markdown(
         "<div class='saas-header'>"
@@ -663,6 +846,148 @@ elif page == "📈 SEO Analytics":
     except Exception as e:
         st.error(f"Could not fetch Search Console analytics: {e}")
 
+# =========================================================
+# PAGE 3: BRAND & CONTENT SCANNER
+# =========================================================
+elif page == "🔍 Brand & Content Scanner":
+    st.markdown(
+        "<div class='saas-header'>"
+        "<div class='saas-header-title'>Website Brand Memory & Spam Post Scanner</div>"
+        "<div class='saas-header-sub'>Train the AI on your website's Homepage & About page, and detect/delete unrelated spam posts in one click</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+    site_names = [s["name"] for s in sites]
+    selected_site_name = st.selectbox("Select Website to Scan", site_names)
+    s_idx = site_names.index(selected_site_name)
+    site = sites[s_idx]
+
+    # --- SECTION 1: BRAND & NICHE MEMORY SCANNER ---
+    with st.container(border=True):
+        st.subheader("1️⃣ Website Brand & Niche Scanner (AI Memory)")
+        st.caption("Scans your Homepage, About Page, Services, and Categories so the AI remembers exactly what your business does.")
+
+        if st.button("🔍 Scan Website & Build AI Memory", type="primary"):
+            with st.spinner(f"Analyzing {site['wp_url']} homepage & pages..."):
+                try:
+                    scanned = scan_website_brand(site)
+                    st.session_state[f"scanned_brand_{s_idx}"] = scanned
+                    st.success("Brand analysis complete! Review and click 'Save Brand Memory' below.")
+                except Exception as ex:
+                    st.error(f"Scan failed: {ex}")
+
+        current_bp = st.session_state.get(f"scanned_brand_{s_idx}") or site.get("brand_profile") or {}
+        if current_bp:
+            with st.form(f"brand_form_{s_idx}"):
+                b_what = st.text_area("What This Website Does (Core Business)", value=current_bp.get("what_we_do", ""), height=90)
+                col_b1, col_b2 = st.columns(2)
+                with col_b1:
+                    b_loc = st.text_input("Location / Country", value=current_bp.get("location_country", ""))
+                    b_serv = st.text_input("Core Services / Products", value=current_bp.get("core_services", ""))
+                with col_b2:
+                    b_aud = st.text_input("Target Audience", value=current_bp.get("target_audience", ""))
+                    b_topics = st.text_input("Allowed SEO Topics", value=current_bp.get("allowed_topics", ""))
+                b_forb = st.text_input("Forbidden / Spam Topics to Block", value=current_bp.get("forbidden_topics", "Casino, Gambling, Betting, Slots, Crypto Scams"))
+                b_pwd = st.text_input("Confirm Panel Password to Save AI Memory", type="password")
+
+                if st.form_submit_button("💾 Save Brand Memory for AI", type="primary"):
+                    if b_pwd != PANEL_PASSWORD:
+                        st.error("Incorrect Panel Password. Not saved.")
+                    else:
+                        try:
+                            sites[s_idx]["brand_profile"] = {
+                                "what_we_do": b_what.strip(),
+                                "location_country": b_loc.strip(),
+                                "target_audience": b_aud.strip(),
+                                "core_services": b_serv.strip(),
+                                "allowed_topics": b_topics.strip(),
+                                "forbidden_topics": b_forb.strip(),
+                            }
+                            save_sites(sites, sync_secret=True)
+                            st.session_state.pop(f"scanned_brand_{s_idx}", None)
+                            st.session_state["flash_msg"] = f"Saved AI Brand Memory for '{site['name']}'! Future blogs will follow this strictly."
+                            st.rerun()
+                        except Exception as ex:
+                            st.error(f"Save failed: {ex}")
+        else:
+            st.info("No Brand Memory saved yet for this site. Click **🔍 Scan Website & Build AI Memory** above!")
+
+    st.write("")
+
+    # --- SECTION 2: OFF-TOPIC & SPAM BLOG POST SCANNER ---
+    with st.container(border=True):
+        st.subheader("2️⃣ Off-Topic & Spam Blog Post Scanner (Delete from WordPress)")
+        st.caption("AI scans your published blog posts against your business identity and flags unrelated posts (like Casino/Spam) for 1-click deletion.")
+
+        if st.button("🧹 Scan All Blog Posts for Relevance", type="primary"):
+            with st.spinner(f"Scanning published posts on {site['name']}..."):
+                try:
+                    all_posts = fetch_all_wp_posts(site, max_pages=3)
+                    if not all_posts:
+                        st.info("No published posts found (or check WordPress Auth in Overview).")
+                    else:
+                        flagged, relevant = scan_posts_for_relevance(site, all_posts)
+                        st.session_state[f"scan_res_{s_idx}"] = {
+                            "flagged": flagged,
+                            "relevant": relevant,
+                            "total": len(all_posts),
+                        }
+                except Exception as ex:
+                    st.error(f"Post scan failed: {ex}")
+
+        scan_data = st.session_state.get(f"scan_res_{s_idx}")
+        if scan_data:
+            flagged = scan_data["flagged"]
+            relevant = scan_data["relevant"]
+            st.write(f"Scanned **{scan_data['total']}** posts → 🚨 **{len(flagged)} Off-Topic / Spam** | ✅ **{len(relevant)} Relevant**")
+
+            if flagged:
+                perm_del = st.checkbox("Permanently delete (skip WordPress Trash)", value=False)
+                st.markdown("**🚨 Flagged Unrelated / Spam Posts:**")
+
+                selected_ids = []
+                for p in flagged:
+                    c_chk, c_info, c_btn = st.columns([0.4, 4, 1])
+                    with c_chk:
+                        if st.checkbox("", key=f"chk_{s_idx}_{p['id']}", value=True):
+                            selected_ids.append(p["id"])
+                    with c_info:
+                        st.markdown(f"**{p['title']}** (`{p['date']}`) — [View ↗]({p['url']})  \n*AI Reason:* {p['reason']}")
+                    with c_btn:
+                        if st.button("🗑️ Delete", key=f"del_post_{s_idx}_{p['id']}", use_container_width=True):
+                            ok, msg = delete_wp_post(site, p["id"], permanent=perm_del)
+                            if ok:
+                                scan_data["flagged"] = [x for x in scan_data["flagged"] if x["id"] != p["id"]]
+                                st.session_state["flash_msg"] = f"Deleted '{p['title']}' from WordPress!"
+                                st.rerun()
+                            else:
+                                st.error(f"Delete failed: {msg}")
+
+                if selected_ids:
+                    if st.button(f"🗑️ Delete All Selected ({len(selected_ids)} Posts) from WordPress", type="primary"):
+                        deleted_cnt = 0
+                        for pid in selected_ids:
+                            ok, _ = delete_wp_post(site, pid, permanent=perm_del)
+                            if ok:
+                                deleted_cnt += 1
+                        scan_data["flagged"] = [x for x in scan_data["flagged"] if x["id"] not in selected_ids]
+                        st.session_state["flash_msg"] = f"Deleted {deleted_cnt} off-topic post(s) from {site['name']}!"
+                        st.rerun()
+            else:
+                st.success("🎉 Clean! No off-topic or spam blog posts detected.")
+
+            with st.expander(f"✅ View {len(relevant)} Relevant Posts"):
+                st.dataframe(
+                    [{"Title": r["title"], "Date": r["date"], "URL": r["url"], "AI Note": r["reason"]} for r in relevant],
+                    use_container_width=True,
+                    hide_index=True,
+                    column_config={"URL": st.column_config.LinkColumn("Post", display_text="Open ↗")},
+                )
+
+# =========================================================
+# PAGE 4: AI ACTIVITY FEED
+# =========================================================
 elif page == "📋 AI Activity Feed":
     st.markdown(
         "<div class='saas-header'>"
@@ -807,6 +1132,9 @@ elif page == "📋 AI Activity Feed":
     else:
         st.info("Logs folder not found yet.")
 
+# =========================================================
+# PAGE 5: WEBSITES & CREDENTIALS
+# =========================================================
 elif page == "⚙️ Websites & Credentials":
     st.markdown(
         "<div class='saas-header'>"
@@ -819,8 +1147,9 @@ elif page == "⚙️ Websites & Credentials":
     for idx, s in enumerate(sites):
         with st.container(border=True):
             st.markdown(f"### {idx+1}. {s['name']} — [`{s['wp_url']}`]({s['wp_url']})")
+            has_mem = "✅ Saved" if isinstance(s.get("brand_profile"), dict) and s["brand_profile"].get("what_we_do") else "⚠️ Not scanned yet"
             st.caption(
-                f"WP User: `{s['wp_user']}`  ·  GSC Property: `{s['gsc_url']}`  ·  GA4 Property ID: `{s['ga4_property_id']}`"
+                f"WP User: `{s['wp_user']}`  ·  GSC: `{s['gsc_url']}`  ·  GA4: `{s['ga4_property_id']}`  ·  AI Brand Memory: {has_mem}"
             )
 
             col_e, col_d = st.columns(2)
@@ -846,7 +1175,7 @@ elif page == "⚙️ Websites & Credentials":
                                 st.error("All fields except New Application Password are required.")
                             else:
                                 try:
-                                    sites[idx] = {
+                                    updated_entry = {
                                         "name": e_name.strip(),
                                         "wp_url": e_url.strip().rstrip("/"),
                                         "wp_user": e_user.strip(),
@@ -854,6 +1183,9 @@ elif page == "⚙️ Websites & Credentials":
                                         "gsc_url": e_gsc.strip(),
                                         "ga4_property_id": e_ga4.strip(),
                                     }
+                                    if "brand_profile" in s:
+                                        updated_entry["brand_profile"] = s["brand_profile"]
+                                    sites[idx] = updated_entry
                                     save_sites(sites, sync_secret=True)
                                     st.session_state.pop("health_cache", None)
                                     st.session_state["flash_msg"] = f"Updated '{e_name}' and synced to GitHub Secrets!"
