@@ -4,7 +4,8 @@
       "5384",
       "5394",
       "5383",
-      "5382"
+      "5382",
+      "4797"
     ],
     "winning_examples": [],
     "5384": {
@@ -87,6 +88,22 @@
       "baseline_ctr": 0.0,
       "baseline_pos": 99.0,
       "outcome": "pending"
+    },
+    "4797": {
+      "updated_at": "2026-12-21T23:45:03.281899",
+      "url": "https://primementor.com.au/vce-biology-tutoring-exam-technique/",
+      "seo_title": "VCE Biology Tutoring Sydney | Master Study Scores",
+      "baseline_ctr": 0.0,
+      "baseline_pos": 99.0,
+      "outcome": "pending"
+    },
+    "4795": {
+      "updated_at": "2026-12-21T23:45:03.281899",
+      "url": "https://primementor.com.au/science-tutoring-support/",
+      "seo_title": "Science Tutoring Sydney | Expert Support & Mentoring",
+      "baseline_ctr": 0.0,
+      "baseline_pos": 99.0,
+      "outcome": "pending"
     }
   },
   "JKR Finance": {
@@ -113,7 +130,12 @@
       "596",
       "574",
       "572",
-      "570"
+      "570",
+      "565",
+      "563",
+      "560",
+      "558",
+      "1"
     ],
     "576": {
       "updated_at": "2026-12-21T22:38:13.923219",
