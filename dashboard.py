@@ -141,7 +141,7 @@ def get_google_creds():
 # --- Health Check Functions ---
 def check_gemini():
     try:
-        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
         r = requests.post(
             url,
             headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
@@ -149,7 +149,7 @@ def check_gemini():
             timeout=20,
         )
         if r.ok:
-            return True, "Gemini 2.5 Flash API working"
+            return True, "Gemini-3.5-flash-lite API working"
         return False, f"HTTP {r.status_code}: {r.text[:150]}"
     except Exception as e:
         return False, str(e)
