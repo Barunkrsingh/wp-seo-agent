@@ -60,7 +60,7 @@ def wp_headers(site):
 
 
 def call_gemini(prompt):
-    models_to_try = [GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+    models_to_try = [GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash"]
     headers = {
         "Content-Type": "application/json",
         "x-goog-api-key": GEMINI_API_KEY
@@ -71,13 +71,16 @@ def call_gemini(prompt):
     }
     last_err = None
     for model in models_to_try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        resp = requests.post(url, headers=headers, json=payload, timeout=45)
-        if resp.ok:
-            text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-            return json.loads(text)
-        last_err = f"Gemini HTTP {resp.status_code} ({model}): {resp.text[:300]}"
-        if resp.status_code != 404:
+        for attempt in range(2):
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            resp = requests.post(url, headers=headers, json=payload, timeout=45)
+            if resp.ok:
+                text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+                return json.loads(text)
+            last_err = f"Gemini HTTP {resp.status_code} ({model}): {resp.text[:250]}"
+            if resp.status_code in (429, 500, 503):
+                time.sleep(3)
+                continue
             break
     raise RuntimeError(last_err)
 
@@ -135,7 +138,7 @@ def optimize_posts(site, history, actions):
 
     r = requests.get(f"{base}/wp-json/wp/v2/posts?per_page=25&status=publish", headers=headers, timeout=25)
     if r.status_code != 200:
-        actions.append({"type": "error", "detail": f"Failed fetching posts: HTTP {r.status_code} - {r.text[:200]}"})
+        actions.append({"type": "error", "detail": f"Failed fetching posts: HTTP {r.status_code}"})
         return
     posts = r.json()
 
@@ -306,7 +309,6 @@ def main():
         except Exception as e:
             site_actions.append({"type": "error", "detail": f"Site error: {clean_err(e)}"})
         daily_log["sites"][site["name"]] = site_actions
-        print(f"Result for {site['name']}: {json.dumps(site_actions, indent=2)}")
 
     save_history(history)
     log_path = os.path.join(LOG_DIR, f"actions_{today_str}.json")
