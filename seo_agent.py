@@ -14,7 +14,7 @@ from googleapiclient.discovery import build
 urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
 
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip()
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 SITES_CONFIG = json.loads(os.environ["SITES_CONFIG"])
 GOOGLE_OAUTH_INFO = json.loads(os.environ["GOOGLE_OAUTH_JSON"])
 
@@ -60,7 +60,7 @@ def wp_headers(site):
 
 
 def call_gemini(prompt):
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    models_to_try = [GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-2.0-flash"]
     headers = {
         "Content-Type": "application/json",
         "x-goog-api-key": GEMINI_API_KEY
@@ -69,11 +69,17 @@ def call_gemini(prompt):
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}
     }
-    resp = requests.post(url, headers=headers, json=payload, timeout=45)
-    if not resp.ok:
-        raise RuntimeError(f"Gemini HTTP {resp.status_code}: {resp.text[:300]}")
-    text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-    return json.loads(text)
+    last_err = None
+    for model in models_to_try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        resp = requests.post(url, headers=headers, json=payload, timeout=45)
+        if resp.ok:
+            text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+            return json.loads(text)
+        last_err = f"Gemini HTTP {resp.status_code} ({model}): {resp.text[:300]}"
+        if resp.status_code != 404:
+            break
+    raise RuntimeError(last_err)
 
 
 def get_gsc_low_ctr_pages(site):
