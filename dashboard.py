@@ -259,10 +259,11 @@ def call_gemini_json(prompt):
 def scan_website_brand(site):
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
+    headers["Cache-Control"] = "no-cache"
     raw_info = [f"Site Name: {site['name']}", f"URL: {base}"]
 
     try:
-        r = requests.get(f"{base}/wp-json", headers=headers, timeout=15)
+        r = requests.get(f"{base}/wp-json?_t={int(time.time())}", headers=headers, timeout=15)
         if r.ok:
             j = r.json()
             raw_info.append(f"WP Title: {j.get('name', '')} | Tagline: {j.get('description', '')}")
@@ -270,7 +271,7 @@ def scan_website_brand(site):
         pass
 
     try:
-        hr = requests.get(base, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+        hr = requests.get(base, headers={"User-Agent": "Mozilla/5.0", "Cache-Control": "no-cache"}, timeout=20)
         if hr.ok:
             soup = BeautifulSoup(hr.text, "html.parser")
             footer = soup.find("footer")
@@ -289,7 +290,7 @@ def scan_website_brand(site):
         pass
 
     try:
-        pr = requests.get(f"{base}/wp-json/wp/v2/pages?per_page=15&status=publish", headers=headers, timeout=20)
+        pr = requests.get(f"{base}/wp-json/wp/v2/pages?per_page=15&status=publish&_t={int(time.time())}", headers=headers, timeout=20)
         if pr.ok:
             priority_keys = ("contact", "about", "home", "service", "location")
             pages = sorted(
@@ -335,10 +336,12 @@ Extract a clean, accurate Brand Profile in STRICT JSON object with keys:
 def fetch_all_wp_posts(site, max_pages=3):
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
+    headers["Cache-Control"] = "no-cache"
     all_posts = []
+    ts = int(time.time())
     for page_num in range(1, max_pages + 1):
         r = requests.get(
-            f"{base}/wp-json/wp/v2/posts?per_page=40&page={page_num}&status=publish",
+            f"{base}/wp-json/wp/v2/posts?per_page=40&page={page_num}&status=publish&_t={ts}",
             headers=headers,
             timeout=25,
         )
@@ -415,7 +418,11 @@ def delete_wp_post(site, post_id, permanent=False):
     headers = wp_headers(site)
     url = f"{base}/wp-json/wp/v2/posts/{post_id}" + ("?force=true" if permanent else "")
     r = requests.delete(url, headers=headers, timeout=25)
-    return r.status_code in (200, 202, 204), f"HTTP {r.status_code}: {r.text[:150]}"
+    if r.status_code in (200, 202, 204, 410):
+        return True, "Deleted"
+    if r.status_code == 404 and "rest_post_invalid_id" in r.text:
+        return True, "Already deleted in WordPress"
+    return False, f"HTTP {r.status_code}: {r.text[:150]}"
 
 
 def flatten_log_rows(log_data):
@@ -488,12 +495,13 @@ def check_wordpress(site):
     try:
         base = site["wp_url"].rstrip("/")
         headers = wp_headers(site)
-        me_r = requests.get(f"{base}/wp-json/wp/v2/users/me", headers=headers, timeout=20)
+        headers["Cache-Control"] = "no-cache"
+        me_r = requests.get(f"{base}/wp-json/wp/v2/users/me?_t={int(time.time())}", headers=headers, timeout=20)
         if me_r.status_code != 200:
             return False, f"Auth Failed (HTTP {me_r.status_code}) — check App Password or WPCode"
         user_name = me_r.json().get("name", site["wp_user"])
 
-        r = requests.get(f"{base}/wp-json/wp/v2/posts?per_page=1&status=publish", headers=headers, timeout=20)
+        r = requests.get(f"{base}/wp-json/wp/v2/posts?per_page=1&status=publish&_t={int(time.time())}", headers=headers, timeout=20)
         if r.status_code != 200:
             return False, f"Posts read error (HTTP {r.status_code})"
         posts = r.json()
@@ -1000,7 +1008,7 @@ elif page == "🔍 Brand & Content Scanner":
                             ok, msg = delete_wp_post(site, p["id"], permanent=perm_del)
                             if ok:
                                 scan_data["flagged"] = [x for x in scan_data["flagged"] if x["id"] != p["id"]]
-                                st.session_state["flash_msg"] = f"Deleted '{p['title']}' from WordPress!"
+                                st.session_state["flash_msg"] = f"Removed '{p['title']}' ({msg})!"
                                 st.rerun()
                             else:
                                 st.error(f"Delete failed: {msg}")
@@ -1013,7 +1021,7 @@ elif page == "🔍 Brand & Content Scanner":
                             if ok:
                                 deleted_cnt += 1
                         scan_data["flagged"] = [x for x in scan_data["flagged"] if x["id"] not in selected_ids]
-                        st.session_state["flash_msg"] = f"Deleted {deleted_cnt} off-topic post(s) from {site['name']}!"
+                        st.session_state["flash_msg"] = f"Cleaned {deleted_cnt} off-topic post(s) from {site['name']}!"
                         st.rerun()
             else:
                 st.success("🎉 Clean! No off-topic or spam blog posts detected.")
