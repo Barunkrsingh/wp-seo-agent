@@ -16,41 +16,49 @@
       },
       {
         "type": "warning",
-        "detail": "Post 5381 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
+        "detail": "Internal link HTTP 401 for post 5384"
       },
       {
-        "type": "broken_links_found",
-        "count": 2,
-        "links": [
-          {
-            "post": "https://primementor.com.au/daily-free-game-casino/",
-            "broken_url": "https://portfolio.spacetechgiftshop.com/2026/11/27/casinos-that-accept-flexepin-in-canada-2026-voucher-limits-exit-rails-and-real-payout-math/",
-            "status": "timeout/error"
-          },
-          {
-            "post": "https://primementor.com.au/daily-free-game-casino/",
-            "broken_url": "https://portfolio.spacetechgiftshop.com/2026/11/27/casinos-that-accept-flexepin-in-canada-2026-voucher-limits-exit-rails-and-real-payout-math/",
-            "status": "timeout/error"
-          }
-        ]
+        "type": "warning",
+        "detail": "Auto blog generation failed: list indices must be integers or slices, not str"
+      },
+      {
+        "type": "warning",
+        "detail": "Alt text HTTP 401 for media 54"
+      },
+      {
+        "type": "warning",
+        "detail": "Alt text HTTP 401 for media 49"
+      },
+      {
+        "type": "warning",
+        "detail": "Alt text HTTP 401 for media 48"
+      },
+      {
+        "type": "warning",
+        "detail": "Alt text HTTP 401 for media 47"
+      },
+      {
+        "type": "warning",
+        "detail": "Alt text HTTP 401 for media 46"
+      },
+      {
+        "type": "warning",
+        "detail": "Alt text HTTP 401 for media 45"
+      },
+      {
+        "type": "warning",
+        "detail": "Alt text HTTP 401 for media 44"
+      },
+      {
+        "type": "warning",
+        "detail": "Alt text HTTP 401 for media 22"
       }
     ],
     "JKR Finance": [
       {
-        "type": "warning",
-        "detail": "Post 560 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
-      },
-      {
-        "type": "warning",
-        "detail": "Post 579 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
-      },
-      {
-        "type": "warning",
-        "detail": "Post 576 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
-      },
-      {
-        "type": "warning",
-        "detail": "Post 574 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
+        "type": "error",
+        "detail": "Failed fetching posts: HTTP 401"
       }
     ]
   }
