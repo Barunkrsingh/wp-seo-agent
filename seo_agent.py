@@ -11,10 +11,9 @@ from bs4 import BeautifulSoup
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
-# Force IPv4 for GitHub Actions -> Hostinger compatibility
 urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
 
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"].strip()
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
 SITES_CONFIG = json.loads(os.environ["SITES_CONFIG"])
 GOOGLE_OAUTH_INFO = json.loads(os.environ["GOOGLE_OAUTH_JSON"])
@@ -22,6 +21,10 @@ GOOGLE_OAUTH_INFO = json.loads(os.environ["GOOGLE_OAUTH_JSON"])
 LOG_DIR = "logs"
 HISTORY_FILE = os.path.join(LOG_DIR, "history.json")
 os.makedirs(LOG_DIR, exist_ok=True)
+
+
+def clean_err(err):
+    return str(err).replace(GEMINI_API_KEY, "***")
 
 
 def get_google_creds():
@@ -57,13 +60,18 @@ def wp_headers(site):
 
 
 def call_gemini(prompt):
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    headers = {
+        "Content-Type": "application/json",
+        "x-goog-api-key": GEMINI_API_KEY
+    }
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}
     }
-    resp = requests.post(url, json=payload, timeout=45)
-    resp.raise_for_status()
+    resp = requests.post(url, headers=headers, json=payload, timeout=45)
+    if not resp.ok:
+        raise RuntimeError(f"Gemini HTTP {resp.status_code}: {resp.text[:300]}")
     text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
     return json.loads(text)
 
@@ -127,13 +135,14 @@ def optimize_posts(site, history, actions):
 
     slug_map = {p["slug"]: p for p in posts}
     updated_count = 0
+    attempts = 0
     now = datetime.utcnow()
 
     try:
         low_ctr_pages = get_gsc_low_ctr_pages(site)
     except Exception as e:
         low_ctr_pages = []
-        actions.append({"type": "warning", "detail": f"GSC query skipped: {e}"})
+        actions.append({"type": "warning", "detail": f"GSC query skipped: {clean_err(e)}"})
 
     candidates = []
     for item in low_ctr_pages:
@@ -148,7 +157,7 @@ def optimize_posts(site, history, actions):
                 candidates.append((p, "Missing SEO Title/Description", p["link"]))
 
     for post, reason, page_url in candidates:
-        if updated_count >= 3:
+        if updated_count >= 3 or attempts >= 4:
             break
 
         post_id_str = str(post["id"])
@@ -158,6 +167,7 @@ def optimize_posts(site, history, actions):
             if (now - last_dt).days < 14:
                 continue
 
+        attempts += 1
         queries = []
         try:
             queries = get_gsc_top_query_for_page(site, page_url)
@@ -212,7 +222,7 @@ Return STRICT JSON with keys:
                 actions.append({"type": "warning", "detail": f"Post {post['id']} update HTTP {upd.status_code}: {upd.text[:150]}"})
             time.sleep(2)
         except Exception as e:
-            actions.append({"type": "warning", "detail": f"Gemini/Update failed for post {post['id']}: {e}"})
+            actions.append({"type": "warning", "detail": f"Gemini/Update failed for post {post['id']}: {clean_err(e)}"})
 
 
 def optimize_missing_alt_texts(site, actions):
@@ -248,8 +258,9 @@ Return STRICT JSON: {{"alt_text": "..."}}
                     fixed += 1
                     actions.append({"type": "alt_text_fixed", "media_id": m["id"], "alt_text": alt})
                 time.sleep(1.5)
-            except Exception:
-                pass
+            except Exception as e:
+                actions.append({"type": "warning", "detail": f"Alt text failed for media {m['id']}: {clean_err(e)}"})
+                break
 
 
 def check_broken_links(site, actions):
@@ -287,7 +298,7 @@ def main():
             optimize_missing_alt_texts(site, site_actions)
             check_broken_links(site, site_actions)
         except Exception as e:
-            site_actions.append({"type": "error", "detail": f"Site error: {e}"})
+            site_actions.append({"type": "error", "detail": f"Site error: {clean_err(e)}"})
         daily_log["sites"][site["name"]] = site_actions
         print(f"Result for {site['name']}: {json.dumps(site_actions, indent=2)}")
 
