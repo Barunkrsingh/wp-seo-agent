@@ -30,19 +30,16 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# --- Modern 2026 SaaS Styling ---
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
     html, body, [class*="css"] { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
     .block-container { padding-top: 1.4rem; padding-bottom: 3rem; max-width: 1280px; }
 
-    /* Sidebar polish */
     section[data-testid="stSidebar"] {
         border-right: 1px solid rgba(148, 163, 184, 0.18);
     }
 
-    /* Hero / Page Header */
     .saas-header {
         background: linear-gradient(135deg, #0b1120 0%, #172554 55%, #0369a1 100%);
         border: 1px solid rgba(56, 189, 248, 0.25);
@@ -55,7 +52,6 @@ st.markdown("""
     .saas-header-title { font-size: 1.65rem; font-weight: 700; margin: 0; letter-spacing: -0.025em; color: #f8fafc; }
     .saas-header-sub { font-size: 0.92rem; color: #bae6fd; margin-top: 0.35rem; }
 
-    /* KPI Cards */
     div[data-testid="stMetric"] {
         background: rgba(148, 163, 184, 0.06);
         border: 1px solid rgba(148, 163, 184, 0.2);
@@ -67,7 +63,6 @@ st.markdown("""
         border-color: rgba(56, 189, 248, 0.5);
     }
 
-    /* Status Pills */
     .pill {
         display: inline-flex; align-items: center; gap: 6px;
         padding: 0.28rem 0.72rem; border-radius: 999px;
@@ -75,8 +70,6 @@ st.markdown("""
     }
     .pill-ok { background: rgba(34, 197, 94, 0.14); color: #16a34a; border: 1px solid rgba(34, 197, 94, 0.35); }
     .pill-err { background: rgba(239, 68, 68, 0.14); color: #dc2626; border: 1px solid rgba(239, 68, 68, 0.35); }
-    .pill-warn { background: rgba(245, 158, 11, 0.14); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.35); }
-    .pill-info { background: rgba(59, 130, 246, 0.14); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.35); }
 
     .status-row {
         display: flex; justify-content: space-between; align-items: center;
@@ -90,7 +83,6 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# --- Secrets ---
 PANEL_PASSWORD = st.secrets["PANEL_PASSWORD"].strip()
 GITHUB_TOKEN = st.secrets["GITHUB_TOKEN"].strip()
 GITHUB_REPO = st.secrets["GITHUB_REPO"].strip()
@@ -104,7 +96,6 @@ GH_HEADERS = {
     "X-GitHub-Api-Version": "2022-11-28",
 }
 
-# --- Authentication Gate ---
 if "authenticated" not in st.session_state:
     st.session_state["authenticated"] = False
 
@@ -132,7 +123,6 @@ if not st.session_state["authenticated"]:
     st.stop()
 
 
-# --- GitHub & Encryption Helpers ---
 def get_secret_box():
     key = hashlib.sha256(PANEL_PASSWORD.encode("utf-8")).digest()
     return secret.SecretBox(key)
@@ -190,18 +180,19 @@ def load_sites():
         if enc_content:
             decrypted = box.decrypt(base64.b64decode(enc_content)).decode("utf-8")
             return json.loads(decrypted), sha, None
-        save_sites(INITIAL_SITES, sha=None, sync_secret=False)
+        save_sites(INITIAL_SITES, sync_secret=False)
         _, new_sha = gh_get_file("config/sites.enc")
         return INITIAL_SITES, new_sha, None
     except Exception as e:
         return INITIAL_SITES, None, str(e)
 
 
-def save_sites(sites_list, sha=None, sync_secret=True):
+def save_sites(sites_list, sync_secret=True):
     box = get_secret_box()
     raw = json.dumps(sites_list, indent=2)
     enc_b64 = base64.b64encode(box.encrypt(raw.encode("utf-8"))).decode("utf-8")
-    gh_put_file("config/sites.enc", enc_b64, "chore: update encrypted sites config", sha=sha)
+    _, latest_sha = gh_get_file("config/sites.enc")
+    gh_put_file("config/sites.enc", enc_b64, "chore: update encrypted sites config", sha=latest_sha)
     if sync_secret:
         gh_update_secret("SITES_CONFIG", raw)
 
@@ -216,7 +207,6 @@ def get_google_creds():
     )
 
 
-# --- Health Checks ---
 def check_gemini():
     models = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
     for m in models:
@@ -354,10 +344,14 @@ def render_pill(ok, label_ok="Operational", label_err="Action Needed"):
     return f"<span class='pill pill-err'>● {label_err}</span>"
 
 
-# --- Load State ---
-sites, sites_sha, gh_sync_err = load_sites()
+sites, _, gh_sync_err = load_sites()
 
-# --- Sidebar Navigation ---
+# --- Flash Notification Display ---
+if "flash_msg" in st.session_state:
+    msg = st.session_state.pop("flash_msg")
+    st.toast(msg, icon="✅")
+    st.success(f"✅ {msg}")
+
 with st.sidebar:
     st.markdown("## ⚡ RankPulse AI")
     st.caption(f"Workspace: `{GITHUB_REPO}`")
@@ -411,9 +405,6 @@ with st.sidebar:
 if gh_sync_err:
     st.warning(f"⚠️ GitHub Sync Notice: `{gh_sync_err}`")
 
-# =========================================================
-# PAGE 1: OVERVIEW & HEALTH
-# =========================================================
 if page == "🩺 Overview & Health":
     st.markdown(
         f"<div class='saas-header'>"
@@ -528,9 +519,6 @@ if page == "🩺 Overview & Health":
             column_config={"Logs": st.column_config.LinkColumn("GitHub Run", display_text="Open ↗")},
         )
 
-# =========================================================
-# PAGE 2: SEO ANALYTICS
-# =========================================================
 elif page == "📈 SEO Analytics":
     st.markdown(
         "<div class='saas-header'>"
@@ -542,8 +530,7 @@ elif page == "📈 SEO Analytics":
 
     c_sel, c_ref = st.columns([3, 1])
     with c_sel:
-        site_names = [s["name"] for s in sites]
-        selected_name = st.selectbox("Select Website", site_names)
+        selected_name = st.selectbox("Select Website", [s["name"] for s in sites])
     with c_ref:
         st.write("")
         if st.button("🔄 Refresh Data", use_container_width=True):
@@ -631,9 +618,6 @@ elif page == "📈 SEO Analytics":
     except Exception as e:
         st.error(f"Could not fetch Search Console analytics: {e}")
 
-# =========================================================
-# PAGE 3: AI ACTIVITY FEED
-# =========================================================
 elif page == "📋 AI Activity Feed":
     st.markdown(
         "<div class='saas-header'>"
@@ -745,9 +729,6 @@ elif page == "📋 AI Activity Feed":
     else:
         st.info("Logs folder not found yet.")
 
-# =========================================================
-# PAGE 4: WEBSITES & CREDENTIALS
-# =========================================================
 elif page == "⚙️ Websites & Credentials":
     st.markdown(
         "<div class='saas-header'>"
@@ -795,8 +776,9 @@ elif page == "⚙️ Websites & Credentials":
                                         "gsc_url": e_gsc.strip(),
                                         "ga4_property_id": e_ga4.strip(),
                                     }
-                                    save_sites(sites, sha=sites_sha, sync_secret=True)
-                                    st.success(f"Updated {e_name} and synced to GitHub Secrets!")
+                                    save_sites(sites, sync_secret=True)
+                                    st.session_state.pop("health_cache", None)
+                                    st.session_state["flash_msg"] = f"Updated '{e_name}' and synced to GitHub Secrets!"
                                     st.rerun()
                                 except Exception as ex:
                                     st.error(f"Update failed: {ex}")
@@ -814,9 +796,11 @@ elif page == "⚙️ Websites & Credentials":
                                 st.warning("At least 1 active website is required.")
                             else:
                                 try:
+                                    removed_name = s["name"]
                                     new_sites = [item for i, item in enumerate(sites) if i != idx]
-                                    save_sites(new_sites, sha=sites_sha, sync_secret=True)
-                                    st.success(f"Removed {s['name']} successfully!")
+                                    save_sites(new_sites, sync_secret=True)
+                                    st.session_state.pop("health_cache", None)
+                                    st.session_state["flash_msg"] = f"Removed '{removed_name}' and synced to GitHub Secrets!"
                                     st.rerun()
                                 except Exception as ex:
                                     st.error(f"Delete failed: {ex}")
@@ -848,8 +832,9 @@ elif page == "⚙️ Websites & Credentials":
                             "gsc_url": n_gsc.strip(),
                             "ga4_property_id": n_ga4.strip(),
                         })
-                        save_sites(sites, sha=sites_sha, sync_secret=True)
-                        st.success(f"Added {n_name} and synced to GitHub Actions!")
+                        save_sites(sites, sync_secret=True)
+                        st.session_state.pop("health_cache", None)
+                        st.session_state["flash_msg"] = f"Added '{n_name}' and synced to GitHub Actions!"
                         st.rerun()
                     except Exception as ex:
                         st.error(f"Save failed: {ex}")
