@@ -4,7 +4,7 @@
     "Prime Mentor": [
       {
         "type": "warning",
-        "detail": "Gemini/Update failed for post 5384: Gemini HTTP 503 (gemini-3.5-flash-lite): {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\n    \"status\": \"UNAVAILABLE\"\n  }\n}\n"
+        "detail": "Post 5384 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
       },
       {
         "type": "warning",
@@ -17,10 +17,6 @@
       {
         "type": "warning",
         "detail": "Post 5381 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
-      },
-      {
-        "type": "warning",
-        "detail": "Alt text failed for media 44: Gemini HTTP 503 (gemini-3.5-flash-lite): {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\n    \"status\": \"UNAVAILABLE\"\n  }\n}\n"
       },
       {
         "type": "broken_links_found",
@@ -55,10 +51,6 @@
       {
         "type": "warning",
         "detail": "Post 574 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
-      },
-      {
-        "type": "warning",
-        "detail": "Alt text failed for media 484: Gemini HTTP 503 (gemini-3.5-flash-lite): {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\n    \"status\": \"UNAVAILABLE\"\n  }\n}\n"
       }
     ]
   }
