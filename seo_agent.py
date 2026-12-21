@@ -1,13 +1,16 @@
 import os
+import io
 import json
 import time
 import base64
 import socket
+import textwrap
 import requests
 import urllib3.util.connection as urllib3_cn
 from datetime import datetime, timedelta
-from urllib.parse import urlparse
+from urllib.parse import urlparse, quote
 from bs4 import BeautifulSoup
+from PIL import Image, ImageDraw, ImageFont
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 
@@ -84,6 +87,154 @@ def call_gemini(prompt):
                 continue
             break
     raise RuntimeError(last_err)
+
+
+def create_fallback_banner(title, site_name, focus_keyword):
+    w, h = 1200, 630
+    img = Image.new("RGB", (w, h), "#0f172a")
+    draw = ImageDraw.Draw(img)
+
+    # Clean gradient background & decorative accents
+    for y in range(h):
+        r = int(15 + (y / h) * 15)
+        g = int(23 + (y / h) * 35)
+        b = int(42 + (y / h) * 85)
+        draw.line([(0, y), (w, y)], fill=(r, g, b))
+
+    draw.ellipse([900, -120, 1340, 320], fill="#1d4ed8")
+    draw.ellipse([-140, 420, 260, 820], fill="#0369a1")
+
+    font_bold_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    font_reg_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    if os.path.exists(font_bold_path):
+        f_title = ImageFont.truetype(font_bold_path, 48)
+        f_badge = ImageFont.truetype(font_bold_path, 24)
+        f_sub = ImageFont.truetype(font_reg_path, 26)
+    else:
+        f_title = ImageFont.load_default()
+        f_badge = ImageFont.load_default()
+        f_sub = ImageFont.load_default()
+
+    # Site badge
+    draw.rounded_rectangle([70, 65, 420, 115], radius=24, fill="#2563eb")
+    draw.text((95, 76), site_name.upper()[:22], fill="#ffffff", font=f_badge)
+
+    # Wrapped blog title
+    wrapped = textwrap.wrap(title, width=30)[:4]
+    y_pos = 165
+    for line in wrapped:
+        draw.text((70, y_pos), line, fill="#f8fafc", font=f_title)
+        y_pos += 68
+
+    # Focus keyword pill at bottom
+    kw_text = f"Topic: {focus_keyword[:38]}"
+    draw.rounded_rectangle([70, 510, 680, 562], radius=12, fill="#1e293b", outline="#38bdf8", width=2)
+    draw.text((92, 521), kw_text, fill="#38bdf8", font=f_sub)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue(), "image/png", "png"
+
+
+def generate_and_upload_image(site, title, slug, focus_keyword, image_prompt):
+    base = site["wp_url"].rstrip("/")
+    headers = wp_headers(site)
+    img_bytes, mime_type, ext = None, "image/png", "png"
+
+    # 1. Try Gemini native image generation if supported on API key
+    for img_model in ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"]:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{img_model}:generateContent"
+            r = requests.post(
+                url,
+                headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
+                json={
+                    "contents": [{"parts": [{"text": f"Create a clean, modern, text-free editorial blog featured illustration for: {image_prompt}"}]}],
+                    "generationConfig": {"responseModalities": ["IMAGE"]}
+                },
+                timeout=45,
+            )
+            if r.ok:
+                parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                for p in parts:
+                    if "inlineData" in p:
+                        img_bytes = base64.b64decode(p["inlineData"]["data"])
+                        mime_type = p["inlineData"].get("mimeType", "image/png")
+                        ext = "jpg" if "jpeg" in mime_type else "png"
+                        break
+            if img_bytes:
+                break
+        except Exception:
+            pass
+
+    # 2. Fallback: Try free Pollinations AI image
+    if not img_bytes:
+        try:
+            p_url = f"https://image.pollinations.ai/prompt/{quote(image_prompt + ', clean modern editorial illustration, no text')}?width=1200&height=630&nologo=true"
+            pr = requests.get(p_url, timeout=30)
+            if pr.ok and pr.headers.get("content-type", "").startswith("image/") and len(pr.content) > 5000:
+                img_bytes = pr.content
+                mime_type = pr.headers.get("content-type", "image/jpeg").split(";")[0]
+                ext = "png" if "png" in mime_type else "jpg"
+        except Exception:
+            pass
+
+    # 3. Guaranteed Fallback: Crisp branded 1200x630 Cover Image
+    if not img_bytes:
+        img_bytes, mime_type, ext = create_fallback_banner(title, site["name"], focus_keyword)
+
+    # Upload to WordPress Media Library
+    media_headers = {
+        "Authorization": headers["Authorization"],
+        "X-WP-Auth": headers["X-WP-Auth"],
+        "User-Agent": headers["User-Agent"],
+        "Content-Disposition": f'attachment; filename="{slug[:45]}.{ext}"',
+        "Content-Type": mime_type,
+    }
+    up = requests.post(f"{base}/wp-json/wp/v2/media", headers=media_headers, data=img_bytes, timeout=35)
+    if up.status_code not in (200, 201):
+        return None, None
+
+    media_obj = up.json()
+    media_id = media_obj.get("id")
+    media_url = media_obj.get("source_url")
+
+    # Set SEO Alt Text & Title on uploaded image
+    alt_text = f"{focus_keyword} - {title}"[:115]
+    requests.post(
+        f"{base}/wp-json/wp/v2/media/{media_id}",
+        headers=headers,
+        json={"alt_text": alt_text, "title": title},
+        timeout=20,
+    )
+    return media_id, media_url
+
+
+def get_or_create_tags(site, tag_names):
+    base = site["wp_url"].rstrip("/")
+    headers = wp_headers(site)
+    tag_ids = []
+    for name in tag_names[:4]:
+        name = str(name).strip()
+        if not name:
+            continue
+        try:
+            sr = requests.get(f"{base}/wp-json/wp/v2/tags?search={quote(name)}", headers=headers, timeout=15)
+            if sr.status_code == 200:
+                exact = [t["id"] for t in sr.json() if t["name"].lower() == name.lower()]
+                if exact:
+                    tag_ids.append(exact[0])
+                    continue
+            cr = requests.post(f"{base}/wp-json/wp/v2/tags", headers=headers, json={"name": name}, timeout=15)
+            if cr.status_code in (200, 201):
+                tag_ids.append(cr.json()["id"])
+            elif cr.status_code == 400 and "term_exists" in cr.text:
+                tid = cr.json().get("data", {}).get("term_id")
+                if tid:
+                    tag_ids.append(tid)
+        except Exception:
+            pass
+    return tag_ids
 
 
 def get_gsc_queries(site, limit=25):
@@ -347,39 +498,70 @@ Existing Post Titles (DO NOT duplicate): {json.dumps(existing_titles)}
 Top Google Search Console Queries: {json.dumps(gsc_queries)}
 Existing Posts for Internal Linking: {json.dumps(existing_links)}
 
-Task:
+Strict On-Page SEO Rules:
 1. Pick ONE high-value, low-competition topic strictly aligned with this website's niche and existing content.
-2. Write a helpful, detailed, 800-1100 word SEO blog post in clean HTML (<h2>, <h3>, <p>, <ul><li>, and a helpful FAQ section at the bottom).
-3. Naturally embed 2 internal <a href="..."> links to the existing posts listed above (if available).
-4. Do NOT invent fake statistics or guarantees.
+2. Include the exact Focus Keyword in: the Blog Title, the URL Slug, the SEO Title, the Meta Description, the very first <p> paragraph, and at least one <h2> subheading.
+3. Write 900-1200 words of genuinely helpful, readable HTML using <h2>, <h3>, <p>, <ul><li>, and a helpful FAQ section at the bottom.
+4. Naturally include 2 internal <a href="..."> links to the existing posts listed above (if available).
+5. Do NOT invent fake statistics or guarantees.
 
 Return STRICT JSON with keys:
-- "title": engaging SEO blog title (50-65 chars)
-- "slug": url-friendly-slug-with-hyphens
+- "title": engaging SEO blog title containing the focus keyword (50-65 chars)
+- "slug": url-friendly-slug-containing-focus-keyword
 - "category_id": best matching integer category id from Existing Categories (or null)
-- "seo_title": Rank Math SEO title (max 58 chars)
-- "seo_description": persuasive meta description (135-155 chars)
-- "focus_keyword": primary 2-5 word keyword
+- "tags": array of 3 relevant SEO tag strings (first tag = focus_keyword)
+- "seo_title": Rank Math SEO title starting with focus keyword (max 58 chars)
+- "seo_description": persuasive meta description with focus keyword & CTA (135-155 chars)
+- "focus_keyword": primary 2-4 word keyword
+- "image_prompt": short English visual description for the blog featured illustration (no text in image)
 - "html_content": full HTML article body
 """
     try:
         blog = call_gemini(prompt)
+        focus_kw = blog["focus_keyword"][:60]
+
+        # Generate & Upload Featured + In-post Image
+        media_id, media_url = generate_and_upload_image(
+            site,
+            blog["title"],
+            blog["slug"],
+            focus_kw,
+            blog.get("image_prompt", blog["title"])
+        )
+
+        html_body = blog["html_content"]
+        if media_url:
+            alt_safe = f"{focus_kw} - {blog['title']}".replace('"', '')[:115]
+            img_block = f'<figure class="wp-block-image"><img src="{media_url}" alt="{alt_safe}" /></figure>\n'
+            # Place image right after the first paragraph if possible, else at top
+            first_p_end = html_body.find("</p>")
+            if first_p_end != -1:
+                html_body = html_body[:first_p_end + 4] + "\n" + img_block + html_body[first_p_end + 4:]
+            else:
+                html_body = img_block + html_body
+
+        tag_ids = get_or_create_tags(site, blog.get("tags", [focus_kw]))
+
         payload = {
             "title": blog["title"],
             "slug": blog["slug"],
-            "content": blog["html_content"],
+            "content": html_body,
             "status": "publish",
             "meta": {
                 "rank_math_title": blog["seo_title"][:60],
                 "rank_math_description": blog["seo_description"][:160],
-                "rank_math_focus_keyword": blog["focus_keyword"][:60],
+                "rank_math_focus_keyword": focus_kw,
             }
         }
+        if media_id:
+            payload["featured_media"] = media_id
+        if tag_ids:
+            payload["tags"] = tag_ids
         valid_cat_ids = {c["id"] for c in categories}
         if blog.get("category_id") in valid_cat_ids:
             payload["categories"] = [blog["category_id"]]
 
-        pub = requests.post(f"{base}/wp-json/wp/v2/posts", headers=headers, json=payload, timeout=40)
+        pub = requests.post(f"{base}/wp-json/wp/v2/posts", headers=headers, json=payload, timeout=45)
         if pub.status_code in (200, 201):
             created = pub.json()
             history[site_key]["last_blog_post_at"] = now.isoformat()
@@ -387,7 +569,8 @@ Return STRICT JSON with keys:
                 "type": "blog_published",
                 "post_title": blog["title"],
                 "url": created.get("link", ""),
-                "focus_keyword": blog["focus_keyword"]
+                "focus_keyword": focus_kw,
+                "has_image": bool(media_id)
             })
         else:
             actions.append({"type": "warning", "detail": f"Auto blog publish HTTP {pub.status_code}: {pub.text[:180]}"})
