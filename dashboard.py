@@ -25,9 +25,9 @@ urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
 st.set_page_config(page_title="WordPress SEO Agent Panel", page_icon="🚀", layout="wide")
 
 # --- Secrets ---
-PANEL_PASSWORD = st.secrets["PANEL_PASSWORD"]
-GITHUB_TOKEN = st.secrets["GITHUB_TOKEN"]
-GITHUB_REPO = st.secrets["GITHUB_REPO"]  # e.g. "Barunkrsingh/wp-seo-agent"
+PANEL_PASSWORD = st.secrets["PANEL_PASSWORD"].strip()
+GITHUB_TOKEN = st.secrets["GITHUB_TOKEN"].strip()
+GITHUB_REPO = st.secrets["GITHUB_REPO"].strip()
 GEMINI_API_KEY = st.secrets["GEMINI_API_KEY"].strip()
 GOOGLE_OAUTH_INFO = json.loads(st.secrets["GOOGLE_OAUTH_JSON"])
 INITIAL_SITES = json.loads(st.secrets["SITES_CONFIG"])
@@ -79,13 +79,15 @@ def gh_put_file(path, text_content, message, sha=None):
     if sha:
         payload["sha"] = sha
     r = requests.put(url, headers=GH_HEADERS, json=payload, timeout=20)
-    r.raise_for_status()
+    if not r.ok:
+        raise RuntimeError(f"GitHub Contents HTTP {r.status_code}: {r.text[:250]}")
 
 
 def gh_update_secret(secret_name, secret_value):
     pk_url = f"https://api.github.com/repos/{GITHUB_REPO}/actions/secrets/public-key"
     pk_r = requests.get(pk_url, headers=GH_HEADERS, timeout=20)
-    pk_r.raise_for_status()
+    if not pk_r.ok:
+        raise RuntimeError(f"GitHub Public Key HTTP {pk_r.status_code}: {pk_r.text[:250]}")
     pk_data = pk_r.json()
     pub_key = public.PublicKey(pk_data["key"].encode("utf-8"), encoding.Base64Encoder())
     sealed_box = public.SealedBox(pub_key)
@@ -99,19 +101,22 @@ def gh_update_secret(secret_name, secret_value):
         json={"encrypted_value": enc_b64, "key_id": pk_data["key_id"]},
         timeout=20,
     )
-    r.raise_for_status()
+    if not r.ok:
+        raise RuntimeError(f"GitHub Secret Update HTTP {r.status_code}: {r.text[:250]}")
 
 
 def load_sites():
-    enc_content, sha = gh_get_file("config/sites.enc")
-    box = get_secret_box()
-    if enc_content:
-        decrypted = box.decrypt(base64.b64decode(enc_content)).decode("utf-8")
-        return json.loads(decrypted), sha
-    # First-time initialization from secrets
-    save_sites(INITIAL_SITES, sha=None, sync_secret=False)
-    _, new_sha = gh_get_file("config/sites.enc")
-    return INITIAL_SITES, new_sha
+    try:
+        enc_content, sha = gh_get_file("config/sites.enc")
+        box = get_secret_box()
+        if enc_content:
+            decrypted = box.decrypt(base64.b64decode(enc_content)).decode("utf-8")
+            return json.loads(decrypted), sha, None
+        save_sites(INITIAL_SITES, sha=None, sync_secret=False)
+        _, new_sha = gh_get_file("config/sites.enc")
+        return INITIAL_SITES, new_sha, None
+    except Exception as e:
+        return INITIAL_SITES, None, str(e)
 
 
 def save_sites(sites_list, sha=None, sync_secret=True):
@@ -216,10 +221,13 @@ def check_ga4(site):
 
 
 # --- Load Current Sites ---
-sites, sites_sha = load_sites()
+sites, sites_sha, gh_sync_err = load_sites()
 
 st.title("🚀 Automated WordPress SEO Control Panel")
 st.caption(f"Connected GitHub Repo: `{GITHUB_REPO}` | Total Websites: **{len(sites)}**")
+
+if gh_sync_err:
+    st.warning(f"⚠️ GitHub Sync Warning (Add/Remove ke liye token permissions check karein): `{gh_sync_err}`")
 
 tab1, tab2, tab3 = st.tabs(["🩺 System Health & Status", "🌐 Websites Manager (Add / Remove)", "📋 Daily Logs & Manual Run"])
 
@@ -273,10 +281,13 @@ with tab2:
                 if len(sites) <= 1:
                     st.warning("Kam se kam 1 website rehna zaroori hai.")
                 else:
-                    new_sites = [item for i, item in enumerate(sites) if i != idx]
-                    save_sites(new_sites, sha=sites_sha, sync_secret=True)
-                    st.success(f"{s['name']} hata diya gaya aur GitHub Secret update ho gaya!")
-                    st.rerun()
+                    try:
+                        new_sites = [item for i, item in enumerate(sites) if i != idx]
+                        save_sites(new_sites, sha=sites_sha, sync_secret=True)
+                        st.success(f"{s['name']} hata diya gaya aur GitHub Secret update ho gaya!")
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"Remove failed: {e}")
         st.divider()
 
     st.subheader("➕ Nayi WordPress Website Add Karein")
@@ -293,18 +304,21 @@ with tab2:
             if not all([n_name, n_url, n_user, n_pass, n_gsc, n_ga4]):
                 st.error("Kripya saare boxes bharein.")
             else:
-                new_site = {
-                    "name": n_name.strip(),
-                    "wp_url": n_url.strip().rstrip("/"),
-                    "wp_user": n_user.strip(),
-                    "wp_app_pass": n_pass.strip(),
-                    "gsc_url": n_gsc.strip(),
-                    "ga4_property_id": n_ga4.strip(),
-                }
-                sites.append(new_site)
-                save_sites(sites, sha=sites_sha, sync_secret=True)
-                st.success(f"{n_name} add ho gaya aur GitHub Actions mein update ho gaya!")
-                st.rerun()
+                try:
+                    new_site = {
+                        "name": n_name.strip(),
+                        "wp_url": n_url.strip().rstrip("/"),
+                        "wp_user": n_user.strip(),
+                        "wp_app_pass": n_pass.strip(),
+                        "gsc_url": n_gsc.strip(),
+                        "ga4_property_id": n_ga4.strip(),
+                    }
+                    sites.append(new_site)
+                    save_sites(sites, sha=sites_sha, sync_secret=True)
+                    st.success(f"{n_name} add ho gaya aur GitHub Actions mein update ho gaya!")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Save failed: {e}")
 
 with tab3:
     st.subheader("Manual Controls (Abhi Chalayein)")
@@ -341,6 +355,8 @@ with tab3:
         for run in runs_r.json().get("workflow_runs", []):
             icon = "✅" if run.get("conclusion") == "success" else ("🟡" if run.get("status") != "completed" else "❌")
             st.write(f"{icon} **{run['name']}** (#{run['run_number']}) — Status: `{run['status']}` | Result: `{run.get('conclusion')}` | Time: `{run['created_at']}`")
+    else:
+        st.warning(f"Actions runs load nahi hue: HTTP {runs_r.status_code}")
 
     st.divider()
     st.subheader("Daily SEO Work Logs")
@@ -364,4 +380,4 @@ with tab3:
         else:
             st.info("Abhi tak koi daily log file nahi mili.")
     else:
-        st.info("Abhi `logs/` folder nahi bana hai. Pehle ek baar Daily SEO Agent run karein.")
+        st.info("Logs load nahi hue (ya abhi `logs/` folder nahi bana hai).")
