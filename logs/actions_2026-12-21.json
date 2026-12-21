@@ -20,7 +20,7 @@
       },
       {
         "type": "warning",
-        "detail": "Auto blog generation failed: list indices must be integers or slices, not str"
+        "detail": "Auto blog publish HTTP 401: {\"code\":\"rest_cannot_create\",\"message\":\"Sorry, you are not allowed to create posts as this user.\",\"data\":{\"status\":401}}"
       },
       {
         "type": "warning",
