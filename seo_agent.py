@@ -53,6 +53,7 @@ def wp_headers(site):
     token = base64.b64encode(f"{site['wp_user']}:{site['wp_app_pass']}".encode()).decode()
     return {
         "Authorization": f"Basic {token}",
+        "X-WP-Auth": token,
         "Content-Type": "application/json",
         "Accept": "application/json",
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
@@ -73,7 +74,7 @@ def call_gemini(prompt):
     for model in models_to_try:
         for attempt in range(2):
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            resp = requests.post(url, headers=headers, json=payload, timeout=45)
+            resp = requests.post(url, headers=headers, json=payload, timeout=60)
             if resp.ok:
                 text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
                 return json.loads(text)
@@ -85,7 +86,26 @@ def call_gemini(prompt):
     raise RuntimeError(last_err)
 
 
-def get_gsc_low_ctr_pages(site):
+def get_gsc_queries(site, limit=25):
+    service = build("searchconsole", "v1", credentials=get_google_creds())
+    end_date = (datetime.utcnow() - timedelta(days=3)).strftime("%Y-%m-%d")
+    start_date = (datetime.utcnow() - timedelta(days=31)).strftime("%Y-%m-%d")
+    res = service.searchanalytics().query(
+        siteUrl=site["gsc_url"],
+        body={"startDate": start_date, "endDate": end_date, "dimensions": ["query"], "rowLimit": limit}
+    ).execute()
+    return [
+        {
+            "query": r["keys"][0],
+            "clicks": int(r.get("clicks", 0)),
+            "impressions": int(r.get("impressions", 0)),
+            "position": round(r.get("position", 0), 1),
+        }
+        for r in res.get("rows", [])
+    ]
+
+
+def get_gsc_opportunity_pages(site):
     service = build("searchconsole", "v1", credentials=get_google_creds())
     end_date = (datetime.utcnow() - timedelta(days=3)).strftime("%Y-%m-%d")
     start_date = (datetime.utcnow() - timedelta(days=31)).strftime("%Y-%m-%d")
@@ -98,19 +118,20 @@ def get_gsc_low_ctr_pages(site):
     }
     res = service.searchanalytics().query(siteUrl=site["gsc_url"], body=body).execute()
     rows = res.get("rows", [])
-    low_ctr = []
+    opps = []
     for row in rows:
         impressions = row.get("impressions", 0)
         ctr = row.get("ctr", 0)
-        if impressions >= 40 and ctr < 0.03:
-            low_ctr.append({
+        pos = row.get("position", 0)
+        if impressions >= 30 and (ctr < 0.035 or (8 <= pos <= 25)):
+            opps.append({
                 "url": row["keys"][0],
                 "impressions": impressions,
                 "clicks": row.get("clicks", 0),
                 "ctr": round(ctr * 100, 2),
-                "position": round(row.get("position", 0), 1)
+                "position": round(pos, 1)
             })
-    return sorted(low_ctr, key=lambda x: x["impressions"], reverse=True)
+    return sorted(opps, key=lambda x: x["impressions"], reverse=True)
 
 
 def get_gsc_top_query_for_page(site, page_url):
@@ -139,7 +160,7 @@ def optimize_posts(site, history, actions):
     r = requests.get(f"{base}/wp-json/wp/v2/posts?per_page=25&status=publish", headers=headers, timeout=25)
     if r.status_code != 200:
         actions.append({"type": "error", "detail": f"Failed fetching posts: HTTP {r.status_code}"})
-        return
+        return []
     posts = r.json()
 
     slug_map = {p["slug"]: p for p in posts}
@@ -148,16 +169,17 @@ def optimize_posts(site, history, actions):
     now = datetime.utcnow()
 
     try:
-        low_ctr_pages = get_gsc_low_ctr_pages(site)
+        opp_pages = get_gsc_opportunity_pages(site)
     except Exception as e:
-        low_ctr_pages = []
+        opp_pages = []
         actions.append({"type": "warning", "detail": f"GSC query skipped: {clean_err(e)}"})
 
     candidates = []
-    for item in low_ctr_pages:
+    for item in opp_pages:
         slug = urlparse(item["url"]).path.strip("/").split("/")[-1]
         if slug in slug_map:
-            candidates.append((slug_map[slug], f"Low CTR ({item['ctr']}%, {int(item['impressions'])} impr)", item["url"]))
+            reason = f"Page-2 Boost (Pos {item['position']})" if item["position"] >= 8 else f"Low CTR ({item['ctr']}%)"
+            candidates.append((slug_map[slug], reason, item["url"]))
 
     for p in posts:
         meta = p.get("meta", {})
@@ -166,7 +188,7 @@ def optimize_posts(site, history, actions):
                 candidates.append((p, "Missing SEO Title/Description", p["link"]))
 
     for post, reason, page_url in candidates:
-        if updated_count >= 3 or attempts >= 4:
+        if updated_count >= 2 or attempts >= 3:
             break
 
         post_id_str = str(post["id"])
@@ -187,15 +209,15 @@ def optimize_posts(site, history, actions):
         content_text = BeautifulSoup(post["content"]["rendered"], "html.parser").get_text()[:1800]
 
         prompt = f"""
-You are an expert SEO specialist. Optimize the SEO metadata for this WordPress blog post to improve Google CTR and rankings.
+You are an expert SEO specialist. Optimize the SEO metadata for this WordPress post to boost Google rankings and CTR.
 Post Title: {title_text}
 Target Search Queries from Google Search Console: {queries}
-Reason for Optimization: {reason}
+Reason: {reason}
 Content Excerpt: {content_text}
 
 Return STRICT JSON with keys:
-- "seo_title": compelling, click-worthy SEO title (max 58 characters, include primary keyword naturally)
-- "seo_description": persuasive meta description with CTA (130-155 characters)
+- "seo_title": compelling SEO title (max 58 characters, primary keyword first)
+- "seo_description": persuasive meta description with CTA (135-155 characters)
 - "focus_keyword": primary 2-4 word keyword
 """
         try:
@@ -233,6 +255,148 @@ Return STRICT JSON with keys:
         except Exception as e:
             actions.append({"type": "warning", "detail": f"Gemini/Update failed for post {post['id']}: {clean_err(e)}"})
 
+    return posts
+
+
+def add_internal_links(site, posts, history, actions):
+    if len(posts) < 3:
+        return
+    base = site["wp_url"].rstrip("/")
+    headers = wp_headers(site)
+    site_key = site["name"]
+    linked_list = history[site_key].setdefault("internal_linked_posts", [])
+    domain = urlparse(site["wp_url"]).netloc.replace("www.", "")
+
+    other_posts_info = [
+        {"title": BeautifulSoup(p["title"]["rendered"], "html.parser").get_text(), "url": p["link"]}
+        for p in posts[:15]
+    ]
+
+    for post in posts:
+        pid = str(post["id"])
+        if pid in linked_list:
+            continue
+        raw_html = post["content"]["rendered"]
+        soup = BeautifulSoup(raw_html, "html.parser")
+        existing_internal = [a for a in soup.find_all("a", href=True) if domain in a["href"]]
+        if len(existing_internal) >= 2:
+            linked_list.append(pid)
+            continue
+
+        title_text = BeautifulSoup(post["title"]["rendered"], "html.parser").get_text()
+        choices = [op for op in other_posts_info if op["url"] != post["link"]][:8]
+        prompt = f"""
+You are an SEO internal linking expert.
+Current Post Title: {title_text}
+Current Post Excerpt: {soup.get_text()[:900]}
+Available Related Posts on the same website: {json.dumps(choices)}
+
+Pick the 2 most relevant related posts and write ONE short, natural HTML paragraph (<p>...</p>) recommending them as helpful further reading with natural anchor text.
+Return STRICT JSON: {{"should_add": true, "html_paragraph": "<p>...</p>"}} (set should_add false if none are relevant).
+"""
+        try:
+            res = call_gemini(prompt)
+            if res.get("should_add") and res.get("html_paragraph"):
+                updated_html = raw_html + "\n" + res["html_paragraph"]
+                upd = requests.post(
+                    f"{base}/wp-json/wp/v2/posts/{post['id']}",
+                    headers=headers,
+                    json={"content": updated_html},
+                    timeout=25
+                )
+                if upd.status_code == 200:
+                    linked_list.append(pid)
+                    actions.append({
+                        "type": "internal_links_added",
+                        "post_title": title_text,
+                        "url": post["link"]
+                    })
+            break  # Max 1 post internal-linked per day per site
+        except Exception as e:
+            actions.append({"type": "warning", "detail": f"Internal link failed for post {post['id']}: {clean_err(e)}"})
+            break
+
+
+def maybe_publish_blog_post(site, posts, history, actions):
+    base = site["wp_url"].rstrip("/")
+    headers = wp_headers(site)
+    site_key = site["name"]
+    now = datetime.utcnow()
+
+    last_blog = history[site_key].get("last_blog_post_at")
+    if last_blog:
+        if (now - datetime.fromisoformat(last_blog)).days < 3:
+            return  # Publish once every 3 days
+
+    existing_titles = [BeautifulSoup(p["title"]["rendered"], "html.parser").get_text() for p in posts[:20]]
+    existing_links = [
+        {"title": BeautifulSoup(p["title"]["rendered"], "html.parser").get_text(), "url": p["link"]}
+        for p in posts[:10]
+    ]
+
+    cat_r = requests.get(f"{base}/wp-json/wp/v2/categories?per_page=20", headers=headers, timeout=20)
+    categories = [{"id": c["id"], "name": c["name"]} for c in cat_r.json()] if cat_r.status_code == 200 else []
+
+    gsc_queries = []
+    try:
+        gsc_queries = get_gsc_queries(site, limit=25)
+    except Exception:
+        pass
+
+    prompt = f"""
+You are an expert SEO content strategist & writer for the website '{site["name"]}' ({site["wp_url"]}).
+Existing Categories on site: {json.dumps(categories)}
+Existing Post Titles (DO NOT duplicate these topics): {json.dumps(existing_titles)}
+Top Google Search Console Queries: {json.dumps(gsc_queries)}
+Existing Links for Internal Linking: {json.dumps(existing_links)}
+
+Task:
+1. Pick ONE high-value, low-competition topic that strictly matches this website's niche and existing content (and does not duplicate existing titles).
+2. Write a genuinely helpful, well-structured, 800-1100 word SEO blog article in clean HTML (use <h2>, <h3>, <p>, <ul><li>, and a helpful FAQ section at the bottom).
+3. Naturally include 2 internal <a href="..."> links to the existing posts listed above.
+4. Do NOT invent fake statistics, fake case studies, or misleading guarantees.
+
+Return STRICT JSON with keys:
+- "title": engaging SEO blog title (50-65 chars)
+- "slug": url-friendly-slug-with-hyphens
+- "category_id": best matching integer category id from Existing Categories (or null)
+- "seo_title": Rank Math SEO title (max 58 chars)
+- "seo_description": persuasive meta description (135-155 chars)
+- "focus_keyword": primary 2-5 word target keyword
+- "html_content": full HTML article body
+"""
+    try:
+        blog = call_gemini(prompt)
+        payload = {
+            "title": blog["title"],
+            "slug": blog["slug"],
+            "content": blog["html_content"],
+            "status": "publish",
+            "meta": {
+                "rank_math_title": blog["seo_title"][:60],
+                "rank_math_description": blog["seo_description"][:160],
+                "rank_math_focus_keyword": blog["focus_keyword"][:60],
+            }
+        }
+        valid_cat_ids = {c["id"] for c in categories}
+        if blog.get("category_id") in valid_cat_ids:
+            payload["categories"] = [blog["category_id"]]
+
+        pub = requests.post(f"{base}/wp-json/wp/v2/posts", headers=headers, json=payload, timeout=40)
+        if pub.status_code in (200, 201):
+            created = pub.json()
+            history[site_key]["last_blog_post_at"] = now.isoformat()
+            actions.append({
+                "type": "blog_published",
+                "post_title": blog["title"],
+                "url": created.get("link", ""),
+                "focus_keyword": blog["focus_keyword"]
+            })
+        else:
+            actions.append({"type": "warning", "detail": f"Auto blog publish HTTP {pub.status_code}: {pub.text[:180]}"})
+    except Exception as e:
+        actions.append({"type": "warning", "detail": f"Auto blog generation failed: {clean_err(e)}"})
+
 
 def optimize_missing_alt_texts(site, actions):
     base = site["wp_url"].rstrip("/")
@@ -243,7 +407,7 @@ def optimize_missing_alt_texts(site, actions):
     media_items = r.json()
     fixed = 0
     for m in media_items:
-        if fixed >= 5:
+        if fixed >= 4:
             break
         if m.get("media_type") == "image" and not m.get("alt_text", "").strip():
             title = BeautifulSoup(m.get("title", {}).get("rendered", ""), "html.parser").get_text()
@@ -301,9 +465,11 @@ def main():
 
     for site in SITES_CONFIG:
         site_actions = []
-        print(f"Running SEO Agent for: {site['name']}")
+        print(f"Running A-to-Z SEO Agent for: {site['name']}")
         try:
-            optimize_posts(site, history, site_actions)
+            posts = optimize_posts(site, history, site_actions)
+            add_internal_links(site, posts, history, site_actions)
+            maybe_publish_blog_post(site, posts, history, site_actions)
             optimize_missing_alt_texts(site, site_actions)
             check_broken_links(site, site_actions)
         except Exception as e:
