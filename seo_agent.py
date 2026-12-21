@@ -25,6 +25,14 @@ LOG_DIR = "logs"
 HISTORY_FILE = os.path.join(LOG_DIR, "history.json")
 os.makedirs(LOG_DIR, exist_ok=True)
 
+SPAM_TERMS = ["casino", "gambling", "betting", "poker", "slot", "flexepin", "jackpot", "roulette", "pokies", "sportsbook"]
+
+
+def is_spam_topic(text, brand_context=""):
+    t = (text or "").lower()
+    b = (brand_context or "").lower()
+    return any(term in t and term not in b for term in SPAM_TERMS)
+
 
 def clean_err(err):
     return str(err).replace(GEMINI_API_KEY, "***")
@@ -87,6 +95,62 @@ def call_gemini(prompt):
                 continue
             break
     raise RuntimeError(last_err)
+
+
+def get_site_brand_context(site):
+    base = site["wp_url"].rstrip("/")
+    headers = wp_headers(site)
+    parts = [f"Website Name: {site['name']}", f"URL: {base}"]
+
+    # 1. Site Title & Tagline from WP API
+    try:
+        info = requests.get(f"{base}/wp-json", headers=headers, timeout=15)
+        if info.ok:
+            j = info.json()
+            if j.get("name"):
+                parts.append(f"Site Title: {j['name']}")
+            if j.get("description"):
+                parts.append(f"Tagline: {j['description']}")
+    except Exception:
+        pass
+
+    # 2. Homepage HTML Content
+    try:
+        home = requests.get(base, headers={"User-Agent": headers["User-Agent"]}, timeout=20)
+        if home.ok:
+            soup = BeautifulSoup(home.text, "html.parser")
+            for tag in soup(["script", "style", "noscript", "nav", "footer"]):
+                tag.decompose()
+            if soup.title:
+                parts.append(f"Homepage Title: {soup.title.get_text(strip=True)}")
+            meta_desc = soup.find("meta", attrs={"name": "description"})
+            if meta_desc and meta_desc.get("content"):
+                parts.append(f"Homepage Meta: {meta_desc['content']}")
+            home_text = " ".join(soup.get_text(" ", strip=True).split())[:1200]
+            if home_text:
+                parts.append(f"Homepage Content: {home_text}")
+    except Exception:
+        pass
+
+    # 3. About / Services / Core Pages from WordPress
+    try:
+        pr = requests.get(f"{base}/wp-json/wp/v2/pages?per_page=15&status=publish", headers=headers, timeout=20)
+        if pr.ok:
+            priority_keys = ("about", "home", "service", "who-we", "what-we", "contact")
+            pages = pr.json()
+            sorted_pages = sorted(
+                pages,
+                key=lambda p: 0 if any(k in p.get("slug", "").lower() for k in priority_keys) else 1
+            )
+            for pg in sorted_pages[:4]:
+                ptitle = BeautifulSoup(pg["title"]["rendered"], "html.parser").get_text(strip=True)
+                ptext = " ".join(BeautifulSoup(pg["content"]["rendered"], "html.parser").get_text(" ", strip=True).split())[:700]
+                if ptext:
+                    parts.append(f"Page ({ptitle}): {ptext}")
+    except Exception:
+        pass
+
+    return "\n".join(parts)
 
 
 def create_fallback_banner(title, site_name, focus_keyword):
@@ -347,7 +411,7 @@ def evaluate_past_optimizations(site, history, actions):
             rec["outcome"] = "needs_retry"
 
 
-def optimize_posts(site, history, actions):
+def optimize_posts(site, brand_context, history, actions):
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
     site_key = site["name"]
@@ -390,6 +454,10 @@ def optimize_posts(site, history, actions):
         if updated_count >= 2 or attempts >= 3:
             break
 
+        title_text = BeautifulSoup(post["title"]["rendered"], "html.parser").get_text()
+        if is_spam_topic(title_text + " " + post["link"], brand_context):
+            continue
+
         post_id_str = str(post["id"])
         last_rec = history[site_key].get(post_id_str)
         if isinstance(last_rec, str):
@@ -407,15 +475,17 @@ def optimize_posts(site, history, actions):
         attempts += 1
         queries = []
         try:
-            queries = get_gsc_top_query_for_page(site, page_url)
+            queries = [q for q in get_gsc_top_query_for_page(site, page_url) if not is_spam_topic(q, brand_context)]
         except Exception:
             pass
 
-        title_text = BeautifulSoup(post["title"]["rendered"], "html.parser").get_text()
         content_text = BeautifulSoup(post["content"]["rendered"], "html.parser").get_text()[:1800]
 
         prompt = f"""
-You are an expert SEO specialist. Optimize the SEO metadata for this WordPress post to maximize Google CTR and rankings.
+You are an expert SEO specialist for this website:
+{brand_context[:1200]}
+
+Optimize the SEO metadata for this WordPress post to maximize Google CTR and rankings.
 Post Title: {title_text}
 Target Search Queries from Google Search Console: {queries}
 Reason: {reason}
@@ -473,7 +543,7 @@ Return STRICT JSON with keys:
     return posts
 
 
-def add_internal_links(site, posts, history, actions):
+def add_internal_links(site, posts, brand_context, history, actions):
     if not posts or len(posts) < 3:
         return
     base = site["wp_url"].rstrip("/")
@@ -482,12 +552,17 @@ def add_internal_links(site, posts, history, actions):
     linked_list = history[site_key].setdefault("internal_linked_posts", [])
     domain = urlparse(site["wp_url"]).netloc.replace("www.", "")
 
-    other_posts_info = [
-        {"title": BeautifulSoup(p["title"]["rendered"], "html.parser").get_text(), "url": p["link"]}
-        for p in posts[:15]
+    clean_posts = [
+        p for p in posts
+        if not is_spam_topic(BeautifulSoup(p["title"]["rendered"], "html.parser").get_text() + " " + p["link"], brand_context)
     ]
 
-    for post in posts:
+    other_posts_info = [
+        {"title": BeautifulSoup(p["title"]["rendered"], "html.parser").get_text(), "url": p["link"]}
+        for p in clean_posts[:15]
+    ]
+
+    for post in clean_posts:
         pid = str(post["id"])
         if pid in linked_list:
             continue
@@ -500,6 +575,8 @@ def add_internal_links(site, posts, history, actions):
 
         title_text = BeautifulSoup(post["title"]["rendered"], "html.parser").get_text()
         choices = [op for op in other_posts_info if op["url"] != post["link"]][:8]
+        if not choices:
+            break
         prompt = f"""
 You are an SEO internal linking expert.
 Current Post Title: {title_text}
@@ -534,11 +611,13 @@ Return STRICT JSON: {{"should_add": true, "html_paragraph": "<p>...</p>"}} (set 
             break
 
 
-def validate_blog_quality(blog):
+def validate_blog_quality(blog, brand_context):
     issues = []
     kw = blog.get("focus_keyword", "").lower().strip()
     html = blog.get("html_content", "")
     text_only = BeautifulSoup(html, "html.parser").get_text()
+    if is_spam_topic(blog.get("title", "") + " " + kw + " " + blog.get("slug", ""), brand_context):
+        issues.append("CRITICAL: Topic is off-topic/spam (casino/gambling/etc.). Replace with a topic matching the Homepage & About page!")
     if kw and kw not in blog.get("title", "").lower():
         issues.append("Focus keyword missing from title")
     if kw and kw not in text_only.lower():
@@ -550,7 +629,7 @@ def validate_blog_quality(blog):
     return issues
 
 
-def maybe_publish_blog_post(site, posts, history, actions):
+def maybe_publish_blog_post(site, posts, brand_context, history, actions):
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
     site_key = site["name"]
@@ -561,18 +640,27 @@ def maybe_publish_blog_post(site, posts, history, actions):
         if (now - datetime.fromisoformat(last_blog)).days < 3:
             return
 
-    existing_titles = [BeautifulSoup(p["title"]["rendered"], "html.parser").get_text() for p in posts[:20]]
+    clean_posts = [
+        p for p in posts
+        if not is_spam_topic(BeautifulSoup(p["title"]["rendered"], "html.parser").get_text() + " " + p["link"], brand_context)
+    ]
+
+    existing_titles = [BeautifulSoup(p["title"]["rendered"], "html.parser").get_text() for p in clean_posts[:20]]
     existing_links = [
         {"title": BeautifulSoup(p["title"]["rendered"], "html.parser").get_text(), "url": p["link"]}
-        for p in posts[:10]
+        for p in clean_posts[:10]
     ]
 
     cat_r = requests.get(f"{base}/wp-json/wp/v2/categories?per_page=20", headers=headers, timeout=20)
-    categories = [{"id": c["id"], "name": c["name"]} for c in cat_r.json()] if cat_r.status_code == 200 else []
+    categories = [
+        {"id": c["id"], "name": c["name"]}
+        for c in (cat_r.json() if cat_r.status_code == 200 else [])
+        if not is_spam_topic(c["name"], brand_context)
+    ]
 
     gsc_queries = []
     try:
-        gsc_queries = get_gsc_queries(site, limit=25)
+        gsc_queries = [q for q in get_gsc_queries(site, limit=25) if not is_spam_topic(q["query"], brand_context)]
     except Exception:
         pass
 
@@ -580,23 +668,28 @@ def maybe_publish_blog_post(site, posts, history, actions):
 
     prompt = f"""
 You are an expert SEO content strategist & writer for '{site["name"]}' ({site["wp_url"]}).
-Existing Categories: {json.dumps(categories)}
-Existing Post Titles (DO NOT duplicate): {json.dumps(existing_titles)}
-Top Google Search Console Queries: {json.dumps(gsc_queries)}
+
+PRIMARY BRAND IDENTITY (Read Homepage & About Page carefully — YOUR BLOG MUST STRICTLY FOLLOW THIS NICHE):
+{brand_context}
+
+Existing Clean Categories: {json.dumps(categories)}
+Existing Clean Post Titles (DO NOT duplicate): {json.dumps(existing_titles)}
+Top Clean Google Search Console Queries: {json.dumps(gsc_queries)}
 Existing Posts for Internal Linking: {json.dumps(existing_links)}
 Winning Title Styles on This Site: {json.dumps(winning_examples)}
 
-Strict On-Page SEO Rules:
-1. Pick ONE high-value, low-competition topic strictly aligned with this website's niche and existing content.
-2. Include the exact Focus Keyword in: the Blog Title, the URL Slug, the SEO Title, the Meta Description, the very first <p> paragraph, and at least one <h2> subheading.
-3. Write 900-1200 words of genuinely helpful, readable HTML using <h2>, <h3>, <p>, <ul><li>, and a helpful FAQ section at the bottom.
-4. Naturally include 2 internal <a href="..."> links to the existing posts listed above (if available).
-5. Do NOT invent fake statistics or guarantees.
+Strict On-Page SEO & Niche Rules:
+1. Pick ONE high-value, low-competition topic that STRICTLY matches the Homepage, About Page, and core services above.
+2. NEVER write about casino, gambling, betting, slots, poker, crypto scams, or unrelated spam topics.
+3. Include the exact Focus Keyword in: the Blog Title, the URL Slug, the SEO Title, the Meta Description, the very first <p> paragraph, and at least one <h2> subheading.
+4. Write 900-1200 words of genuinely helpful, readable HTML using <h2>, <h3>, <p>, <ul><li>, and a helpful FAQ section at the bottom.
+5. Naturally include 2 internal <a href="..."> links to the existing clean posts listed above (if available).
+6. Do NOT invent fake statistics or guarantees.
 
 Return STRICT JSON with keys:
 - "title": engaging SEO blog title containing the focus keyword (50-65 chars)
 - "slug": url-friendly-slug-containing-focus-keyword
-- "category_id": best matching integer category id from Existing Categories (or null)
+- "category_id": best matching integer category id from Existing Clean Categories (or null)
 - "tags": array of 3 relevant SEO tag strings (first tag = focus_keyword)
 - "seo_title": Rank Math SEO title starting with focus keyword (max 58 chars)
 - "seo_description": persuasive meta description with focus keyword & CTA (135-155 chars)
@@ -606,16 +699,21 @@ Return STRICT JSON with keys:
 """
     try:
         blog = call_gemini(prompt)
-        issues = validate_blog_quality(blog)
+        issues = validate_blog_quality(blog, brand_context)
         if issues:
             fix_prompt = f"""
-Fix the following SEO issues in this JSON blog article and return the complete corrected JSON with the exact same keys:
+Fix the following issues in this JSON blog article strictly following the website's Homepage/About niche:
+Brand Context: {brand_context[:1500]}
 Issues: {issues}
 Original JSON: {json.dumps(blog)}
+Return complete corrected JSON with the exact same keys.
 """
             blog = call_gemini(fix_prompt)
 
         focus_kw = blog["focus_keyword"][:60]
+        if is_spam_topic(blog["title"] + " " + focus_kw + " " + blog["slug"], brand_context):
+            actions.append({"type": "warning", "detail": f"Blocked off-topic spam blog draft: {blog['title']}"})
+            return
 
         media_id, media_url = generate_and_upload_image(
             site,
@@ -745,10 +843,11 @@ def main():
         site_actions = []
         print(f"Running A-to-Z SEO Agent for: {site['name']}")
         try:
-            posts = optimize_posts(site, history, site_actions)
+            brand_context = get_site_brand_context(site)
+            posts = optimize_posts(site, brand_context, history, site_actions)
             if posts is not None:
-                add_internal_links(site, posts, history, site_actions)
-                maybe_publish_blog_post(site, posts, history, site_actions)
+                add_internal_links(site, posts, brand_context, history, site_actions)
+                maybe_publish_blog_post(site, posts, brand_context, history, site_actions)
                 optimize_missing_alt_texts(site, site_actions)
                 check_broken_links(site, site_actions)
         except Exception as e:
