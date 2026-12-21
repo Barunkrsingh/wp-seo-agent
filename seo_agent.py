@@ -2,12 +2,17 @@ import os
 import json
 import time
 import base64
+import socket
 import requests
+import urllib3.util.connection as urllib3_cn
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
+
+# Force IPv4 for GitHub Actions -> Hostinger compatibility
+urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
 
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
@@ -46,7 +51,8 @@ def wp_headers(site):
     return {
         "Authorization": f"Basic {token}",
         "Content-Type": "application/json",
-        "User-Agent": "WP-SEO-Agent/1.0"
+        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     }
 
 
@@ -115,7 +121,7 @@ def optimize_posts(site, history, actions):
 
     r = requests.get(f"{base}/wp-json/wp/v2/posts?per_page=25&status=publish", headers=headers, timeout=25)
     if r.status_code != 200:
-        actions.append({"type": "error", "detail": f"Failed fetching posts: HTTP {r.status_code}"})
+        actions.append({"type": "error", "detail": f"Failed fetching posts: HTTP {r.status_code} - {r.text[:200]}"})
         return
     posts = r.json()
 
@@ -203,7 +209,7 @@ Return STRICT JSON with keys:
                     "new_meta_description": seo_desc
                 })
             else:
-                actions.append({"type": "warning", "detail": f"Post {post['id']} update HTTP {upd.status_code}"})
+                actions.append({"type": "warning", "detail": f"Post {post['id']} update HTTP {upd.status_code}: {upd.text[:150]}"})
             time.sleep(2)
         except Exception as e:
             actions.append({"type": "warning", "detail": f"Gemini/Update failed for post {post['id']}: {e}"})
@@ -276,10 +282,14 @@ def main():
     for site in SITES_CONFIG:
         site_actions = []
         print(f"Running SEO Agent for: {site['name']}")
-        optimize_posts(site, history, site_actions)
-        optimize_missing_alt_texts(site, site_actions)
-        check_broken_links(site, site_actions)
+        try:
+            optimize_posts(site, history, site_actions)
+            optimize_missing_alt_texts(site, site_actions)
+            check_broken_links(site, site_actions)
+        except Exception as e:
+            site_actions.append({"type": "error", "detail": f"Site error: {e}"})
         daily_log["sites"][site["name"]] = site_actions
+        print(f"Result for {site['name']}: {json.dumps(site_actions, indent=2)}")
 
     save_history(history)
     log_path = os.path.join(LOG_DIR, f"actions_{today_str}.json")
