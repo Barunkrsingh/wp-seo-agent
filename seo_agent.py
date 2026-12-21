@@ -72,7 +72,7 @@ def call_gemini(prompt):
     }
     last_err = None
     for model in models_to_try:
-        for attempt in range(2):
+        for _ in range(2):
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             resp = requests.post(url, headers=headers, json=payload, timeout=60)
             if resp.ok:
@@ -109,17 +109,12 @@ def get_gsc_opportunity_pages(site):
     service = build("searchconsole", "v1", credentials=get_google_creds())
     end_date = (datetime.utcnow() - timedelta(days=3)).strftime("%Y-%m-%d")
     start_date = (datetime.utcnow() - timedelta(days=31)).strftime("%Y-%m-%d")
-
-    body = {
-        "startDate": start_date,
-        "endDate": end_date,
-        "dimensions": ["page"],
-        "rowLimit": 50
-    }
-    res = service.searchanalytics().query(siteUrl=site["gsc_url"], body=body).execute()
-    rows = res.get("rows", [])
+    res = service.searchanalytics().query(
+        siteUrl=site["gsc_url"],
+        body={"startDate": start_date, "endDate": end_date, "dimensions": ["page"], "rowLimit": 50}
+    ).execute()
     opps = []
-    for row in rows:
+    for row in res.get("rows", []):
         impressions = row.get("impressions", 0)
         ctr = row.get("ctr", 0)
         pos = row.get("position", 0)
@@ -160,7 +155,7 @@ def optimize_posts(site, history, actions):
     r = requests.get(f"{base}/wp-json/wp/v2/posts?per_page=25&status=publish", headers=headers, timeout=25)
     if r.status_code != 200:
         actions.append({"type": "error", "detail": f"Failed fetching posts: HTTP {r.status_code}"})
-        return []
+        return None
     posts = r.json()
 
     slug_map = {p["slug"]: p for p in posts}
@@ -259,7 +254,7 @@ Return STRICT JSON with keys:
 
 
 def add_internal_links(site, posts, history, actions):
-    if len(posts) < 3:
+    if not posts or len(posts) < 3:
         return
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
@@ -311,7 +306,9 @@ Return STRICT JSON: {{"should_add": true, "html_paragraph": "<p>...</p>"}} (set 
                         "post_title": title_text,
                         "url": post["link"]
                     })
-            break  # Max 1 post internal-linked per day per site
+                else:
+                    actions.append({"type": "warning", "detail": f"Internal link HTTP {upd.status_code} for post {post['id']}"})
+            break
         except Exception as e:
             actions.append({"type": "warning", "detail": f"Internal link failed for post {post['id']}: {clean_err(e)}"})
             break
@@ -326,7 +323,7 @@ def maybe_publish_blog_post(site, posts, history, actions):
     last_blog = history[site_key].get("last_blog_post_at")
     if last_blog:
         if (now - datetime.fromisoformat(last_blog)).days < 3:
-            return  # Publish once every 3 days
+            return
 
     existing_titles = [BeautifulSoup(p["title"]["rendered"], "html.parser").get_text() for p in posts[:20]]
     existing_links = [
@@ -344,17 +341,17 @@ def maybe_publish_blog_post(site, posts, history, actions):
         pass
 
     prompt = f"""
-You are an expert SEO content strategist & writer for the website '{site["name"]}' ({site["wp_url"]}).
-Existing Categories on site: {json.dumps(categories)}
-Existing Post Titles (DO NOT duplicate these topics): {json.dumps(existing_titles)}
+You are an expert SEO content strategist & writer for '{site["name"]}' ({site["wp_url"]}).
+Existing Categories: {json.dumps(categories)}
+Existing Post Titles (DO NOT duplicate): {json.dumps(existing_titles)}
 Top Google Search Console Queries: {json.dumps(gsc_queries)}
-Existing Links for Internal Linking: {json.dumps(existing_links)}
+Existing Posts for Internal Linking: {json.dumps(existing_links)}
 
 Task:
-1. Pick ONE high-value, low-competition topic that strictly matches this website's niche and existing content (and does not duplicate existing titles).
-2. Write a genuinely helpful, well-structured, 800-1100 word SEO blog article in clean HTML (use <h2>, <h3>, <p>, <ul><li>, and a helpful FAQ section at the bottom).
-3. Naturally include 2 internal <a href="..."> links to the existing posts listed above.
-4. Do NOT invent fake statistics, fake case studies, or misleading guarantees.
+1. Pick ONE high-value, low-competition topic strictly aligned with this website's niche and existing content.
+2. Write a helpful, detailed, 800-1100 word SEO blog post in clean HTML (<h2>, <h3>, <p>, <ul><li>, and a helpful FAQ section at the bottom).
+3. Naturally embed 2 internal <a href="..."> links to the existing posts listed above (if available).
+4. Do NOT invent fake statistics or guarantees.
 
 Return STRICT JSON with keys:
 - "title": engaging SEO blog title (50-65 chars)
@@ -362,7 +359,7 @@ Return STRICT JSON with keys:
 - "category_id": best matching integer category id from Existing Categories (or null)
 - "seo_title": Rank Math SEO title (max 58 chars)
 - "seo_description": persuasive meta description (135-155 chars)
-- "focus_keyword": primary 2-5 word target keyword
+- "focus_keyword": primary 2-5 word keyword
 - "html_content": full HTML article body
 """
     try:
@@ -430,6 +427,8 @@ Return STRICT JSON: {{"alt_text": "..."}}
                 if upd.status_code == 200:
                     fixed += 1
                     actions.append({"type": "alt_text_fixed", "media_id": m["id"], "alt_text": alt})
+                else:
+                    actions.append({"type": "warning", "detail": f"Alt text HTTP {upd.status_code} for media {m['id']}"})
                 time.sleep(1.5)
             except Exception as e:
                 actions.append({"type": "warning", "detail": f"Alt text failed for media {m['id']}: {clean_err(e)}"})
@@ -468,10 +467,11 @@ def main():
         print(f"Running A-to-Z SEO Agent for: {site['name']}")
         try:
             posts = optimize_posts(site, history, site_actions)
-            add_internal_links(site, posts, history, site_actions)
-            maybe_publish_blog_post(site, posts, history, site_actions)
-            optimize_missing_alt_texts(site, site_actions)
-            check_broken_links(site, site_actions)
+            if posts is not None:
+                add_internal_links(site, posts, history, site_actions)
+                maybe_publish_blog_post(site, posts, history, site_actions)
+                optimize_missing_alt_texts(site, site_actions)
+                check_broken_links(site, site_actions)
         except Exception as e:
             site_actions.append({"type": "error", "detail": f"Site error: {clean_err(e)}"})
         daily_log["sites"][site["name"]] = site_actions
