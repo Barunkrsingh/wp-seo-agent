@@ -85,6 +85,17 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
+COUNTRY_NAMES = {
+    "aus": "Australia",
+    "ind": "India",
+    "usa": "United States",
+    "gbr": "United Kingdom",
+    "can": "Canada",
+    "nzl": "New Zealand",
+    "sgp": "Singapore",
+    "are": "UAE",
+}
+
 PANEL_PASSWORD = st.secrets["PANEL_PASSWORD"].strip()
 GITHUB_TOKEN = st.secrets["GITHUB_TOKEN"].strip()
 GITHUB_REPO = st.secrets["GITHUB_REPO"].strip()
@@ -262,6 +273,8 @@ def scan_website_brand(site):
         hr = requests.get(base, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
         if hr.ok:
             soup = BeautifulSoup(hr.text, "html.parser")
+            footer = soup.find("footer")
+            footer_txt = " ".join(footer.get_text(" ", strip=True).split())[:700] if footer else ""
             for tag in soup(["script", "style", "noscript"]):
                 tag.decompose()
             if soup.title:
@@ -269,14 +282,21 @@ def scan_website_brand(site):
             meta_desc = soup.find("meta", attrs={"name": "description"})
             if meta_desc and meta_desc.get("content"):
                 raw_info.append(f"Homepage Meta: {meta_desc['content']}")
-            raw_info.append("Homepage Text: " + " ".join(soup.get_text(" ", strip=True).split())[:1500])
+            raw_info.append("Homepage Text: " + " ".join(soup.get_text(" ", strip=True).split())[:1300])
+            if footer_txt:
+                raw_info.append(f"Website Footer & Address: {footer_txt}")
     except Exception:
         pass
 
     try:
         pr = requests.get(f"{base}/wp-json/wp/v2/pages?per_page=15&status=publish", headers=headers, timeout=20)
         if pr.ok:
-            for pg in pr.json()[:6]:
+            priority_keys = ("contact", "about", "home", "service", "location")
+            pages = sorted(
+                pr.json(),
+                key=lambda p: 0 if any(k in p.get("slug", "").lower() for k in priority_keys) else 1,
+            )
+            for pg in pages[:6]:
                 ptitle = BeautifulSoup(pg["title"]["rendered"], "html.parser").get_text(strip=True)
                 ptext = " ".join(BeautifulSoup(pg["content"]["rendered"], "html.parser").get_text(" ", strip=True).split())[:700]
                 raw_info.append(f"Page ({ptitle}): {ptext}")
@@ -292,16 +312,18 @@ def scan_website_brand(site):
         pass
 
     prompt = f"""
-Analyze this website's Homepage, About Page, Services, and Categories carefully. Ignore any unrelated spam.
+Analyze this website's Homepage, Footer, Contact Page, About Page, Services, and Categories carefully.
+Pay special attention to the Business Address, Phone Code, Postcode, Domain (.com.au / .in / etc.), and City/Country!
 Website Raw Data:
-{chr(10).join(raw_info)[:6000]}
+{chr(10).join(raw_info)[:6500]}
 
 Extract a clean, accurate Brand Profile in STRICT JSON with keys:
 - "what_we_do": concise 2-3 sentence summary of what this business actually does
-- "location_country": target country/region (e.g. Australia, India, Global)
-- "target_audience": who this website serves
+- "business_address": exact physical address / city / postcode / phone location found on website (or "Not listed")
+- "location_country": exact target country derived from the address/domain (e.g. "Australia", "India", "United States")
+- "target_audience": who this website serves in that country
 - "core_services": comma-separated list of core services/products
-- "allowed_topics": comma-separated list of ideal SEO blog topics for this business
+- "allowed_topics": comma-separated list of ideal local country-targeted SEO blog topics for this business
 - "forbidden_topics": comma-separated list of off-topic/spam subjects to strictly avoid (always include Casino, Gambling, Betting, Adult, Crypto Scams)
 """
     return call_gemini_json(prompt)
@@ -332,6 +354,7 @@ def scan_posts_for_relevance(site, posts):
     bp = site.get("brand_profile", {})
     brand_summary = bp.get("what_we_do") or f"{site['name']} ({site['wp_url']})"
     core_services = bp.get("core_services", "")
+    country = bp.get("location_country", "")
     forbidden = bp.get("forbidden_topics", "Casino, Gambling, Betting, Slots, Unrelated Spam")
 
     flagged = []
@@ -350,6 +373,7 @@ def scan_posts_for_relevance(site, posts):
         prompt = f"""
 You are auditing blog posts for website '{site["name"]}' ({site["wp_url"]}).
 Business Identity: {brand_summary}
+Country: {country}
 Core Services: {core_services}
 Forbidden / Off-Topic Niches: {forbidden}
 
@@ -557,7 +581,12 @@ def fetch_gsc_analytics(site_json):
         body={"startDate": start_7d, "endDate": end_d, "dimensions": ["page"], "rowLimit": 15},
     ).execute().get("rows", [])
 
-    return tot, daily, queries, pages
+    countries = service.searchanalytics().query(
+        siteUrl=site["gsc_url"],
+        body={"startDate": start_7d, "endDate": end_d, "dimensions": ["country"], "rowLimit": 10},
+    ).execute().get("rows", [])
+
+    return tot, daily, queries, pages, countries
 
 
 def render_pill(ok, label_ok="Operational", label_err="Action Needed"):
@@ -627,9 +656,6 @@ with st.sidebar:
 if gh_sync_err:
     st.warning(f"⚠️ GitHub Sync Notice: `{gh_sync_err}`")
 
-# =========================================================
-# PAGE 1: OVERVIEW & HEALTH
-# =========================================================
 if page == "🩺 Overview & Health":
     st.markdown(
         f"<div class='saas-header'>"
@@ -744,14 +770,11 @@ if page == "🩺 Overview & Health":
             column_config={"Logs": st.column_config.LinkColumn("GitHub Run", display_text="Open ↗")},
         )
 
-# =========================================================
-# PAGE 2: SEO ANALYTICS
-# =========================================================
 elif page == "📈 SEO Analytics":
     st.markdown(
         "<div class='saas-header'>"
-        "<div class='saas-header-title'>SEO Performance & Keyword Analytics</div>"
-        "<div class='saas-header-sub'>14-day organic search trends, top ranking queries, and highest-performing landing pages</div>"
+        "<div class='saas-header-title'>SEO Performance & Country Analytics</div>"
+        "<div class='saas-header-sub'>14-day organic search trends, target country traffic, top keywords, and landing pages</div>"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -767,7 +790,7 @@ elif page == "📈 SEO Analytics":
     site = next(s for s in sites if s["name"] == selected_name)
 
     try:
-        tot, daily, queries, pages = fetch_gsc_analytics(json.dumps(site))
+        tot, daily, queries, pages, countries = fetch_gsc_analytics(json.dumps(site))
         if tot:
             row = tot[0]
             m1, m2, m3, m4 = st.columns(4)
@@ -796,9 +819,9 @@ elif page == "📈 SEO Analytics":
                 st.area_chart(df_daily.set_index("Date")[["Impressions"]], color="#0ea5e9", height=240)
 
         st.write("")
-        col_q, col_p = st.columns(2)
+        col_q, col_p, col_c = st.columns([1.2, 1.2, 0.9])
         with col_q:
-            st.subheader("Top Ranking Keywords (7d)")
+            st.subheader("Top Keywords (7d)")
             if queries:
                 max_imp = max(int(q.get("impressions", 1)) for q in queries) or 1
                 st.dataframe(
@@ -807,29 +830,28 @@ elif page == "📈 SEO Analytics":
                             "Keyword": q["keys"][0],
                             "Clicks": int(q.get("clicks", 0)),
                             "Impressions": int(q.get("impressions", 0)),
-                            "Position": round(q.get("position", 0), 1),
+                            "Pos": round(q.get("position", 0), 1),
                         }
                         for q in queries
                     ],
                     use_container_width=True,
                     hide_index=True,
                     column_config={
-                        "Impressions": st.column_config.ProgressColumn("Impressions", min_value=0, max_value=max_imp, format="%d"),
-                        "Position": st.column_config.NumberColumn("Avg Pos", format="%.1f"),
+                        "Impressions": st.column_config.ProgressColumn("Impr", min_value=0, max_value=max_imp, format="%d"),
+                        "Pos": st.column_config.NumberColumn("Pos", format="%.1f"),
                     },
                 )
             else:
-                st.info("No keyword data available yet.")
+                st.info("No keyword data yet.")
 
         with col_p:
-            st.subheader("Top Performing Pages (7d)")
+            st.subheader("Top Pages (7d)")
             if pages:
                 st.dataframe(
                     [
                         {
                             "Page": p["keys"][0],
                             "Clicks": int(p.get("clicks", 0)),
-                            "Impressions": int(p.get("impressions", 0)),
                             "CTR %": round(p.get("ctr", 0) * 100, 2),
                         }
                         for p in pages
@@ -837,23 +859,38 @@ elif page == "📈 SEO Analytics":
                     use_container_width=True,
                     hide_index=True,
                     column_config={
-                        "Page": st.column_config.LinkColumn("Landing Page", display_text="https?://[^/]+(/.*)"),
+                        "Page": st.column_config.LinkColumn("Page", display_text="https?://[^/]+(/.*)"),
                         "CTR %": st.column_config.NumberColumn("CTR", format="%.2f%%"),
                     },
                 )
             else:
-                st.info("No landing page data available yet.")
+                st.info("No page data yet.")
+
+        with col_c:
+            st.subheader("🌍 Top Countries (7d)")
+            if countries:
+                st.dataframe(
+                    [
+                        {
+                            "Country": COUNTRY_NAMES.get(c["keys"][0].lower(), c["keys"][0].upper()),
+                            "Clicks": int(c.get("clicks", 0)),
+                            "Impr": int(c.get("impressions", 0)),
+                        }
+                        for c in countries
+                    ],
+                    use_container_width=True,
+                    hide_index=True,
+                )
+            else:
+                st.info("No country data yet.")
     except Exception as e:
         st.error(f"Could not fetch Search Console analytics: {e}")
 
-# =========================================================
-# PAGE 3: BRAND & CONTENT SCANNER
-# =========================================================
 elif page == "🔍 Brand & Content Scanner":
     st.markdown(
         "<div class='saas-header'>"
-        "<div class='saas-header-title'>Website Brand Memory & Spam Post Scanner</div>"
-        "<div class='saas-header-sub'>Train the AI on your website's Homepage & About page, and detect/delete unrelated spam posts in one click</div>"
+        "<div class='saas-header-title'>Website Brand, Address & Spam Scanner</div>"
+        "<div class='saas-header-sub'>Detect business address & target country for geo-targeted SEO, and remove unrelated posts in one click</div>"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -863,17 +900,16 @@ elif page == "🔍 Brand & Content Scanner":
     s_idx = site_names.index(selected_site_name)
     site = sites[s_idx]
 
-    # --- SECTION 1: BRAND & NICHE MEMORY SCANNER ---
     with st.container(border=True):
-        st.subheader("1️⃣ Website Brand & Niche Scanner (AI Memory)")
-        st.caption("Scans your Homepage, About Page, Services, and Categories so the AI remembers exactly what your business does.")
+        st.subheader("1️⃣ Website Brand, Address & Country Scanner (AI Memory)")
+        st.caption("Scans your Homepage, Footer, Contact Page, About Page & Services to detect your exact country/address for local SEO.")
 
-        if st.button("🔍 Scan Website & Build AI Memory", type="primary"):
-            with st.spinner(f"Analyzing {site['wp_url']} homepage & pages..."):
+        if st.button("🔍 Scan Website, Address & Build AI Memory", type="primary"):
+            with st.spinner(f"Analyzing {site['wp_url']} homepage, footer & contact pages..."):
                 try:
                     scanned = scan_website_brand(site)
                     st.session_state[f"scanned_brand_{s_idx}"] = scanned
-                    st.success("Brand analysis complete! Review and click 'Save Brand Memory' below.")
+                    st.success("Brand & Address analysis complete! Review and click 'Save Brand Memory' below.")
                 except Exception as ex:
                     st.error(f"Scan failed: {ex}")
 
@@ -883,21 +919,23 @@ elif page == "🔍 Brand & Content Scanner":
                 b_what = st.text_area("What This Website Does (Core Business)", value=current_bp.get("what_we_do", ""), height=90)
                 col_b1, col_b2 = st.columns(2)
                 with col_b1:
-                    b_loc = st.text_input("Location / Country", value=current_bp.get("location_country", ""))
+                    b_addr = st.text_input("Detected Business Address", value=current_bp.get("business_address", ""))
+                    b_loc = st.text_input("Target Country (Geo-SEO Focus)", value=current_bp.get("location_country", ""))
                     b_serv = st.text_input("Core Services / Products", value=current_bp.get("core_services", ""))
                 with col_b2:
                     b_aud = st.text_input("Target Audience", value=current_bp.get("target_audience", ""))
-                    b_topics = st.text_input("Allowed SEO Topics", value=current_bp.get("allowed_topics", ""))
-                b_forb = st.text_input("Forbidden / Spam Topics to Block", value=current_bp.get("forbidden_topics", "Casino, Gambling, Betting, Slots, Crypto Scams"))
+                    b_topics = st.text_input("Allowed Country-Targeted SEO Topics", value=current_bp.get("allowed_topics", ""))
+                    b_forb = st.text_input("Forbidden / Spam Topics to Block", value=current_bp.get("forbidden_topics", "Casino, Gambling, Betting, Slots, Crypto Scams"))
                 b_pwd = st.text_input("Confirm Panel Password to Save AI Memory", type="password")
 
-                if st.form_submit_button("💾 Save Brand Memory for AI", type="primary"):
+                if st.form_submit_button("💾 Save Brand & Country Memory for AI", type="primary"):
                     if b_pwd != PANEL_PASSWORD:
                         st.error("Incorrect Panel Password. Not saved.")
                     else:
                         try:
                             sites[s_idx]["brand_profile"] = {
                                 "what_we_do": b_what.strip(),
+                                "business_address": b_addr.strip(),
                                 "location_country": b_loc.strip(),
                                 "target_audience": b_aud.strip(),
                                 "core_services": b_serv.strip(),
@@ -906,16 +944,15 @@ elif page == "🔍 Brand & Content Scanner":
                             }
                             save_sites(sites, sync_secret=True)
                             st.session_state.pop(f"scanned_brand_{s_idx}", None)
-                            st.session_state["flash_msg"] = f"Saved AI Brand Memory for '{site['name']}'! Future blogs will follow this strictly."
+                            st.session_state["flash_msg"] = f"Saved Brand & Country Memory ({b_loc}) for '{site['name']}'!"
                             st.rerun()
                         except Exception as ex:
                             st.error(f"Save failed: {ex}")
         else:
-            st.info("No Brand Memory saved yet for this site. Click **🔍 Scan Website & Build AI Memory** above!")
+            st.info("No Brand Memory saved yet. Click **🔍 Scan Website, Address & Build AI Memory** above!")
 
     st.write("")
 
-    # --- SECTION 2: OFF-TOPIC & SPAM BLOG POST SCANNER ---
     with st.container(border=True):
         st.subheader("2️⃣ Off-Topic & Spam Blog Post Scanner (Delete from WordPress)")
         st.caption("AI scans your published blog posts against your business identity and flags unrelated posts (like Casino/Spam) for 1-click deletion.")
@@ -985,9 +1022,6 @@ elif page == "🔍 Brand & Content Scanner":
                     column_config={"URL": st.column_config.LinkColumn("Post", display_text="Open ↗")},
                 )
 
-# =========================================================
-# PAGE 4: AI ACTIVITY FEED
-# =========================================================
 elif page == "📋 AI Activity Feed":
     st.markdown(
         "<div class='saas-header'>"
@@ -1132,9 +1166,6 @@ elif page == "📋 AI Activity Feed":
     else:
         st.info("Logs folder not found yet.")
 
-# =========================================================
-# PAGE 5: WEBSITES & CREDENTIALS
-# =========================================================
 elif page == "⚙️ Websites & Credentials":
     st.markdown(
         "<div class='saas-header'>"
@@ -1147,7 +1178,8 @@ elif page == "⚙️ Websites & Credentials":
     for idx, s in enumerate(sites):
         with st.container(border=True):
             st.markdown(f"### {idx+1}. {s['name']} — [`{s['wp_url']}`]({s['wp_url']})")
-            has_mem = "✅ Saved" if isinstance(s.get("brand_profile"), dict) and s["brand_profile"].get("what_we_do") else "⚠️ Not scanned yet"
+            bp = s.get("brand_profile", {})
+            has_mem = f"✅ {bp.get('location_country', 'Saved')}" if isinstance(bp, dict) and bp.get("what_we_do") else "⚠️ Not scanned yet"
             st.caption(
                 f"WP User: `{s['wp_user']}`  ·  GSC: `{s['gsc_url']}`  ·  GA4: `{s['ga4_property_id']}`  ·  AI Brand Memory: {has_mem}"
             )
