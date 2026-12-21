@@ -94,7 +94,6 @@ def create_fallback_banner(title, site_name, focus_keyword):
     img = Image.new("RGB", (w, h), "#0f172a")
     draw = ImageDraw.Draw(img)
 
-    # Clean gradient background & decorative accents
     for y in range(h):
         r = int(15 + (y / h) * 15)
         g = int(23 + (y / h) * 35)
@@ -115,18 +114,15 @@ def create_fallback_banner(title, site_name, focus_keyword):
         f_badge = ImageFont.load_default()
         f_sub = ImageFont.load_default()
 
-    # Site badge
     draw.rounded_rectangle([70, 65, 420, 115], radius=24, fill="#2563eb")
     draw.text((95, 76), site_name.upper()[:22], fill="#ffffff", font=f_badge)
 
-    # Wrapped blog title
     wrapped = textwrap.wrap(title, width=30)[:4]
     y_pos = 165
     for line in wrapped:
         draw.text((70, y_pos), line, fill="#f8fafc", font=f_title)
         y_pos += 68
 
-    # Focus keyword pill at bottom
     kw_text = f"Topic: {focus_keyword[:38]}"
     draw.rounded_rectangle([70, 510, 680, 562], radius=12, fill="#1e293b", outline="#38bdf8", width=2)
     draw.text((92, 521), kw_text, fill="#38bdf8", font=f_sub)
@@ -141,7 +137,6 @@ def generate_and_upload_image(site, title, slug, focus_keyword, image_prompt):
     headers = wp_headers(site)
     img_bytes, mime_type, ext = None, "image/png", "png"
 
-    # 1. Try Gemini native image generation if supported on API key
     for img_model in ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"]:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{img_model}:generateContent"
@@ -167,7 +162,6 @@ def generate_and_upload_image(site, title, slug, focus_keyword, image_prompt):
         except Exception:
             pass
 
-    # 2. Fallback: Try free Pollinations AI image
     if not img_bytes:
         try:
             p_url = f"https://image.pollinations.ai/prompt/{quote(image_prompt + ', clean modern editorial illustration, no text')}?width=1200&height=630&nologo=true"
@@ -179,11 +173,9 @@ def generate_and_upload_image(site, title, slug, focus_keyword, image_prompt):
         except Exception:
             pass
 
-    # 3. Guaranteed Fallback: Crisp branded 1200x630 Cover Image
     if not img_bytes:
         img_bytes, mime_type, ext = create_fallback_banner(title, site["name"], focus_keyword)
 
-    # Upload to WordPress Media Library
     media_headers = {
         "Authorization": headers["Authorization"],
         "X-WP-Auth": headers["X-WP-Auth"],
@@ -199,7 +191,6 @@ def generate_and_upload_image(site, title, slug, focus_keyword, image_prompt):
     media_id = media_obj.get("id")
     media_url = media_obj.get("source_url")
 
-    # Set SEO Alt Text & Title on uploaded image
     alt_text = f"{focus_keyword} - {title}"[:115]
     requests.post(
         f"{base}/wp-json/wp/v2/media/{media_id}",
@@ -256,6 +247,25 @@ def get_gsc_queries(site, limit=25):
     ]
 
 
+def get_gsc_page_metrics_map(site):
+    service = build("searchconsole", "v1", credentials=get_google_creds())
+    end_date = (datetime.utcnow() - timedelta(days=3)).strftime("%Y-%m-%d")
+    start_date = (datetime.utcnow() - timedelta(days=17)).strftime("%Y-%m-%d")
+    res = service.searchanalytics().query(
+        siteUrl=site["gsc_url"],
+        body={"startDate": start_date, "endDate": end_date, "dimensions": ["page"], "rowLimit": 60}
+    ).execute()
+    out = {}
+    for row in res.get("rows", []):
+        out[row["keys"][0]] = {
+            "impressions": row.get("impressions", 0),
+            "clicks": row.get("clicks", 0),
+            "ctr": round(row.get("ctr", 0) * 100, 2),
+            "position": round(row.get("position", 0), 1),
+        }
+    return out
+
+
 def get_gsc_opportunity_pages(site):
     service = build("searchconsole", "v1", credentials=get_google_creds())
     end_date = (datetime.utcnow() - timedelta(days=3)).strftime("%Y-%m-%d")
@@ -269,7 +279,7 @@ def get_gsc_opportunity_pages(site):
         impressions = row.get("impressions", 0)
         ctr = row.get("ctr", 0)
         pos = row.get("position", 0)
-        if impressions >= 30 and (ctr < 0.035 or (8 <= pos <= 25)):
+        if impressions >= 25 and (ctr < 0.035 or (8 <= pos <= 25)):
             opps.append({
                 "url": row["keys"][0],
                 "impressions": impressions,
@@ -297,6 +307,46 @@ def get_gsc_top_query_for_page(site, page_url):
     return [r["keys"][0] for r in res.get("rows", [])]
 
 
+def evaluate_past_optimizations(site, history, actions):
+    site_key = site["name"]
+    site_hist = history.get(site_key, {})
+    now = datetime.utcnow()
+    try:
+        metrics_map = get_gsc_page_metrics_map(site)
+    except Exception:
+        return
+
+    winning = site_hist.setdefault("winning_examples", [])
+    for pid, rec in list(site_hist.items()):
+        if not pid.isdigit() or not isinstance(rec, dict):
+            continue
+        if rec.get("outcome") != "pending":
+            continue
+        upd_at = rec.get("updated_at")
+        page_url = rec.get("url")
+        if not upd_at or not page_url:
+            continue
+        if (now - datetime.fromisoformat(upd_at)).days < 14:
+            continue
+        curr = metrics_map.get(page_url)
+        if not curr:
+            continue
+        base_ctr = rec.get("baseline_ctr", 0)
+        base_pos = rec.get("baseline_pos", 99)
+        if curr["ctr"] > base_ctr or curr["position"] < base_pos:
+            rec["outcome"] = "improved"
+            if rec.get("seo_title") and rec["seo_title"] not in winning:
+                winning.append(rec["seo_title"])
+                site_hist["winning_examples"] = winning[-5:]
+            actions.append({
+                "type": "seo_learned_win",
+                "post_title": rec.get("seo_title", ""),
+                "detail": f"CTR {base_ctr}% -> {curr['ctr']}%, Pos {base_pos} -> {curr['position']}"
+            })
+        else:
+            rec["outcome"] = "needs_retry"
+
+
 def optimize_posts(site, history, actions):
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
@@ -309,10 +359,13 @@ def optimize_posts(site, history, actions):
         return None
     posts = r.json()
 
+    evaluate_past_optimizations(site, history, actions)
+
     slug_map = {p["slug"]: p for p in posts}
     updated_count = 0
     attempts = 0
     now = datetime.utcnow()
+    winning_examples = history[site_key].get("winning_examples", [])
 
     try:
         opp_pages = get_gsc_opportunity_pages(site)
@@ -325,24 +378,31 @@ def optimize_posts(site, history, actions):
         slug = urlparse(item["url"]).path.strip("/").split("/")[-1]
         if slug in slug_map:
             reason = f"Page-2 Boost (Pos {item['position']})" if item["position"] >= 8 else f"Low CTR ({item['ctr']}%)"
-            candidates.append((slug_map[slug], reason, item["url"]))
+            candidates.append((slug_map[slug], reason, item["url"], item["ctr"], item["position"]))
 
     for p in posts:
         meta = p.get("meta", {})
         if not meta.get("rank_math_title") or not meta.get("rank_math_description"):
             if all(c[0]["id"] != p["id"] for c in candidates):
-                candidates.append((p, "Missing SEO Title/Description", p["link"]))
+                candidates.append((p, "Missing SEO Title/Description", p["link"], 0.0, 99.0))
 
-    for post, reason, page_url in candidates:
+    for post, reason, page_url, base_ctr, base_pos in candidates:
         if updated_count >= 2 or attempts >= 3:
             break
 
         post_id_str = str(post["id"])
-        last_opt = history[site_key].get(post_id_str)
-        if last_opt:
-            last_dt = datetime.fromisoformat(last_opt)
+        last_rec = history[site_key].get(post_id_str)
+        if isinstance(last_rec, str):
+            last_dt = datetime.fromisoformat(last_rec)
             if (now - last_dt).days < 14:
                 continue
+        elif isinstance(last_rec, dict):
+            if last_rec.get("outcome") != "needs_retry" and last_rec.get("updated_at"):
+                last_dt = datetime.fromisoformat(last_rec["updated_at"])
+                if (now - last_dt).days < 14:
+                    continue
+            if last_rec.get("outcome") == "needs_retry":
+                reason = "Self-Improvement Retry (Previous CTR did not improve)"
 
         attempts += 1
         queries = []
@@ -355,10 +415,11 @@ def optimize_posts(site, history, actions):
         content_text = BeautifulSoup(post["content"]["rendered"], "html.parser").get_text()[:1800]
 
         prompt = f"""
-You are an expert SEO specialist. Optimize the SEO metadata for this WordPress post to boost Google rankings and CTR.
+You are an expert SEO specialist. Optimize the SEO metadata for this WordPress post to maximize Google CTR and rankings.
 Post Title: {title_text}
 Target Search Queries from Google Search Console: {queries}
 Reason: {reason}
+Winning Title Styles That Previously Worked On This Site: {winning_examples}
 Content Excerpt: {content_text}
 
 Return STRICT JSON with keys:
@@ -376,6 +437,7 @@ Return STRICT JSON with keys:
                 f"{base}/wp-json/wp/v2/posts/{post['id']}",
                 headers=headers,
                 json={
+                    "excerpt": seo_desc,
                     "meta": {
                         "rank_math_title": seo_title,
                         "rank_math_description": seo_desc,
@@ -385,7 +447,14 @@ Return STRICT JSON with keys:
                 timeout=25
             )
             if upd.status_code == 200:
-                history[site_key][post_id_str] = now.isoformat()
+                history[site_key][post_id_str] = {
+                    "updated_at": now.isoformat(),
+                    "url": post["link"],
+                    "seo_title": seo_title,
+                    "baseline_ctr": base_ctr,
+                    "baseline_pos": base_pos,
+                    "outcome": "pending",
+                }
                 updated_count += 1
                 actions.append({
                     "type": "seo_meta_updated",
@@ -465,6 +534,22 @@ Return STRICT JSON: {{"should_add": true, "html_paragraph": "<p>...</p>"}} (set 
             break
 
 
+def validate_blog_quality(blog):
+    issues = []
+    kw = blog.get("focus_keyword", "").lower().strip()
+    html = blog.get("html_content", "")
+    text_only = BeautifulSoup(html, "html.parser").get_text()
+    if kw and kw not in blog.get("title", "").lower():
+        issues.append("Focus keyword missing from title")
+    if kw and kw not in text_only.lower():
+        issues.append("Focus keyword missing from article body")
+    if "<h2" not in html.lower():
+        issues.append("Missing <h2> subheadings")
+    if len(text_only.split()) < 550:
+        issues.append("Article is shorter than 550 words")
+    return issues
+
+
 def maybe_publish_blog_post(site, posts, history, actions):
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
@@ -491,12 +576,15 @@ def maybe_publish_blog_post(site, posts, history, actions):
     except Exception:
         pass
 
+    winning_examples = history[site_key].get("winning_examples", [])
+
     prompt = f"""
 You are an expert SEO content strategist & writer for '{site["name"]}' ({site["wp_url"]}).
 Existing Categories: {json.dumps(categories)}
 Existing Post Titles (DO NOT duplicate): {json.dumps(existing_titles)}
 Top Google Search Console Queries: {json.dumps(gsc_queries)}
 Existing Posts for Internal Linking: {json.dumps(existing_links)}
+Winning Title Styles on This Site: {json.dumps(winning_examples)}
 
 Strict On-Page SEO Rules:
 1. Pick ONE high-value, low-competition topic strictly aligned with this website's niche and existing content.
@@ -518,9 +606,17 @@ Return STRICT JSON with keys:
 """
     try:
         blog = call_gemini(prompt)
+        issues = validate_blog_quality(blog)
+        if issues:
+            fix_prompt = f"""
+Fix the following SEO issues in this JSON blog article and return the complete corrected JSON with the exact same keys:
+Issues: {issues}
+Original JSON: {json.dumps(blog)}
+"""
+            blog = call_gemini(fix_prompt)
+
         focus_kw = blog["focus_keyword"][:60]
 
-        # Generate & Upload Featured + In-post Image
         media_id, media_url = generate_and_upload_image(
             site,
             blog["title"],
@@ -533,7 +629,6 @@ Return STRICT JSON with keys:
         if media_url:
             alt_safe = f"{focus_kw} - {blog['title']}".replace('"', '')[:115]
             img_block = f'<figure class="wp-block-image"><img src="{media_url}" alt="{alt_safe}" /></figure>\n'
-            # Place image right after the first paragraph if possible, else at top
             first_p_end = html_body.find("</p>")
             if first_p_end != -1:
                 html_body = html_body[:first_p_end + 4] + "\n" + img_block + html_body[first_p_end + 4:]
@@ -545,6 +640,7 @@ Return STRICT JSON with keys:
         payload = {
             "title": blog["title"],
             "slug": blog["slug"],
+            "excerpt": blog["seo_description"][:160],
             "content": html_body,
             "status": "publish",
             "meta": {
