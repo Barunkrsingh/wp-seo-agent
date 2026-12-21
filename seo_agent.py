@@ -1,0 +1,292 @@
+import os
+import json
+import time
+import base64
+import requests
+from datetime import datetime, timedelta
+from urllib.parse import urlparse
+from bs4 import BeautifulSoup
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+SITES_CONFIG = json.loads(os.environ["SITES_CONFIG"])
+GOOGLE_OAUTH_INFO = json.loads(os.environ["GOOGLE_OAUTH_JSON"])
+
+LOG_DIR = "logs"
+HISTORY_FILE = os.path.join(LOG_DIR, "history.json")
+os.makedirs(LOG_DIR, exist_ok=True)
+
+
+def get_google_creds():
+    return Credentials(
+        token=None,
+        refresh_token=GOOGLE_OAUTH_INFO["refresh_token"],
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=GOOGLE_OAUTH_INFO["client_id"],
+        client_secret=GOOGLE_OAUTH_INFO["client_secret"],
+    )
+
+
+def load_history():
+    if os.path.exists(HISTORY_FILE):
+        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {}
+
+
+def save_history(history):
+    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        json.dump(history, f, indent=2)
+
+
+def wp_headers(site):
+    token = base64.b64encode(f"{site['wp_user']}:{site['wp_app_pass']}".encode()).decode()
+    return {
+        "Authorization": f"Basic {token}",
+        "Content-Type": "application/json",
+        "User-Agent": "WP-SEO-Agent/1.0"
+    }
+
+
+def call_gemini(prompt):
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}
+    }
+    resp = requests.post(url, json=payload, timeout=45)
+    resp.raise_for_status()
+    text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
+    return json.loads(text)
+
+
+def get_gsc_low_ctr_pages(site):
+    service = build("searchconsole", "v1", credentials=get_google_creds())
+    end_date = (datetime.utcnow() - timedelta(days=3)).strftime("%Y-%m-%d")
+    start_date = (datetime.utcnow() - timedelta(days=31)).strftime("%Y-%m-%d")
+
+    body = {
+        "startDate": start_date,
+        "endDate": end_date,
+        "dimensions": ["page"],
+        "rowLimit": 50
+    }
+    res = service.searchanalytics().query(siteUrl=site["gsc_url"], body=body).execute()
+    rows = res.get("rows", [])
+    low_ctr = []
+    for row in rows:
+        impressions = row.get("impressions", 0)
+        ctr = row.get("ctr", 0)
+        if impressions >= 40 and ctr < 0.03:
+            low_ctr.append({
+                "url": row["keys"][0],
+                "impressions": impressions,
+                "clicks": row.get("clicks", 0),
+                "ctr": round(ctr * 100, 2),
+                "position": round(row.get("position", 0), 1)
+            })
+    return sorted(low_ctr, key=lambda x: x["impressions"], reverse=True)
+
+
+def get_gsc_top_query_for_page(site, page_url):
+    service = build("searchconsole", "v1", credentials=get_google_creds())
+    end_date = (datetime.utcnow() - timedelta(days=3)).strftime("%Y-%m-%d")
+    start_date = (datetime.utcnow() - timedelta(days=31)).strftime("%Y-%m-%d")
+    body = {
+        "startDate": start_date,
+        "endDate": end_date,
+        "dimensions": ["query"],
+        "dimensionFilterGroups": [{
+            "filters": [{"dimension": "page", "operator": "equals", "expression": page_url}]
+        }],
+        "rowLimit": 5
+    }
+    res = service.searchanalytics().query(siteUrl=site["gsc_url"], body=body).execute()
+    return [r["keys"][0] for r in res.get("rows", [])]
+
+
+def optimize_posts(site, history, actions):
+    base = site["wp_url"].rstrip("/")
+    headers = wp_headers(site)
+    site_key = site["name"]
+    history.setdefault(site_key, {})
+
+    r = requests.get(f"{base}/wp-json/wp/v2/posts?per_page=25&status=publish", headers=headers, timeout=25)
+    if r.status_code != 200:
+        actions.append({"type": "error", "detail": f"Failed fetching posts: HTTP {r.status_code}"})
+        return
+    posts = r.json()
+
+    slug_map = {p["slug"]: p for p in posts}
+    updated_count = 0
+    now = datetime.utcnow()
+
+    try:
+        low_ctr_pages = get_gsc_low_ctr_pages(site)
+    except Exception as e:
+        low_ctr_pages = []
+        actions.append({"type": "warning", "detail": f"GSC query skipped: {e}"})
+
+    candidates = []
+    for item in low_ctr_pages:
+        slug = urlparse(item["url"]).path.strip("/").split("/")[-1]
+        if slug in slug_map:
+            candidates.append((slug_map[slug], f"Low CTR ({item['ctr']}%, {int(item['impressions'])} impr)", item["url"]))
+
+    for p in posts:
+        meta = p.get("meta", {})
+        if not meta.get("rank_math_title") or not meta.get("rank_math_description"):
+            if all(c[0]["id"] != p["id"] for c in candidates):
+                candidates.append((p, "Missing SEO Title/Description", p["link"]))
+
+    for post, reason, page_url in candidates:
+        if updated_count >= 3:
+            break
+
+        post_id_str = str(post["id"])
+        last_opt = history[site_key].get(post_id_str)
+        if last_opt:
+            last_dt = datetime.fromisoformat(last_opt)
+            if (now - last_dt).days < 14:
+                continue
+
+        queries = []
+        try:
+            queries = get_gsc_top_query_for_page(site, page_url)
+        except Exception:
+            pass
+
+        title_text = BeautifulSoup(post["title"]["rendered"], "html.parser").get_text()
+        content_text = BeautifulSoup(post["content"]["rendered"], "html.parser").get_text()[:1800]
+
+        prompt = f"""
+You are an expert SEO specialist. Optimize the SEO metadata for this WordPress blog post to improve Google CTR and rankings.
+Post Title: {title_text}
+Target Search Queries from Google Search Console: {queries}
+Reason for Optimization: {reason}
+Content Excerpt: {content_text}
+
+Return STRICT JSON with keys:
+- "seo_title": compelling, click-worthy SEO title (max 58 characters, include primary keyword naturally)
+- "seo_description": persuasive meta description with CTA (130-155 characters)
+- "focus_keyword": primary 2-4 word keyword
+"""
+        try:
+            ai_res = call_gemini(prompt)
+            seo_title = ai_res["seo_title"][:60]
+            seo_desc = ai_res["seo_description"][:160]
+            focus_kw = ai_res["focus_keyword"][:60]
+
+            upd = requests.post(
+                f"{base}/wp-json/wp/v2/posts/{post['id']}",
+                headers=headers,
+                json={
+                    "meta": {
+                        "rank_math_title": seo_title,
+                        "rank_math_description": seo_desc,
+                        "rank_math_focus_keyword": focus_kw
+                    }
+                },
+                timeout=25
+            )
+            if upd.status_code == 200:
+                history[site_key][post_id_str] = now.isoformat()
+                updated_count += 1
+                actions.append({
+                    "type": "seo_meta_updated",
+                    "post_title": title_text,
+                    "url": post["link"],
+                    "reason": reason,
+                    "new_seo_title": seo_title,
+                    "new_meta_description": seo_desc
+                })
+            else:
+                actions.append({"type": "warning", "detail": f"Post {post['id']} update HTTP {upd.status_code}"})
+            time.sleep(2)
+        except Exception as e:
+            actions.append({"type": "warning", "detail": f"Gemini/Update failed for post {post['id']}: {e}"})
+
+
+def optimize_missing_alt_texts(site, actions):
+    base = site["wp_url"].rstrip("/")
+    headers = wp_headers(site)
+    r = requests.get(f"{base}/wp-json/wp/v2/media?per_page=20", headers=headers, timeout=25)
+    if r.status_code != 200:
+        return
+    media_items = r.json()
+    fixed = 0
+    for m in media_items:
+        if fixed >= 5:
+            break
+        if m.get("media_type") == "image" and not m.get("alt_text", "").strip():
+            title = BeautifulSoup(m.get("title", {}).get("rendered", ""), "html.parser").get_text()
+            filename = m.get("source_url", "").split("/")[-1]
+            prompt = f"""
+Generate a concise, descriptive, SEO-friendly image ALT text (max 100 characters) for an image.
+Image title: {title}
+Filename: {filename}
+Return STRICT JSON: {{"alt_text": "..."}}
+"""
+            try:
+                res = call_gemini(prompt)
+                alt = res["alt_text"][:110]
+                upd = requests.post(
+                    f"{base}/wp-json/wp/v2/media/{m['id']}",
+                    headers=headers,
+                    json={"alt_text": alt},
+                    timeout=20
+                )
+                if upd.status_code == 200:
+                    fixed += 1
+                    actions.append({"type": "alt_text_fixed", "media_id": m["id"], "alt_text": alt})
+                time.sleep(1.5)
+            except Exception:
+                pass
+
+
+def check_broken_links(site, actions):
+    base = site["wp_url"].rstrip("/")
+    headers = wp_headers(site)
+    r = requests.get(f"{base}/wp-json/wp/v2/posts?per_page=5&status=publish", headers=headers, timeout=20)
+    if r.status_code != 200:
+        return
+    broken = []
+    for p in r.json():
+        soup = BeautifulSoup(p["content"]["rendered"], "html.parser")
+        for a in soup.find_all("a", href=True)[:10]:
+            href = a["href"]
+            if href.startswith("http"):
+                try:
+                    lr = requests.head(href, allow_redirects=True, timeout=8)
+                    if lr.status_code >= 400 and lr.status_code != 403:
+                        broken.append({"post": p["link"], "broken_url": href, "status": lr.status_code})
+                except Exception:
+                    broken.append({"post": p["link"], "broken_url": href, "status": "timeout/error"})
+    if broken:
+        actions.append({"type": "broken_links_found", "count": len(broken), "links": broken[:5]})
+
+
+def main():
+    today_str = datetime.utcnow().strftime("%Y-%m-%d")
+    history = load_history()
+    daily_log = {"date": today_str, "sites": {}}
+
+    for site in SITES_CONFIG:
+        site_actions = []
+        print(f"Running SEO Agent for: {site['name']}")
+        optimize_posts(site, history, site_actions)
+        optimize_missing_alt_texts(site, site_actions)
+        check_broken_links(site, site_actions)
+        daily_log["sites"][site["name"]] = site_actions
+
+    save_history(history)
+    log_path = os.path.join(LOG_DIR, f"actions_{today_str}.json")
+    with open(log_path, "w", encoding="utf-8") as f:
+        json.dump(daily_log, f, indent=2, ensure_ascii=False)
+    print(f"Saved daily log to {log_path}")
+
+
+if __name__ == "__main__":
+    main()
