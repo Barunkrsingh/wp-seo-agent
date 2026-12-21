@@ -1,4 +1,5 @@
 import os
+import io
 import json
 import base64
 import socket
@@ -207,6 +208,51 @@ def get_google_creds():
     )
 
 
+def flatten_log_rows(log_data):
+    date_str = log_data.get("date", "")
+    rows = []
+    for s_name, acts in log_data.get("sites", {}).items():
+        if not acts:
+            rows.append({
+                "Date": date_str,
+                "Website": s_name,
+                "Action Type": "No Actions",
+                "Post / Media": "-",
+                "Keyword / Trigger": "-",
+                "SEO Title / Alt Text": "-",
+                "Meta Description": "-",
+                "URL": "-",
+                "Details": "No changes required",
+            })
+            continue
+        for a in acts:
+            atype = a.get("type", "info")
+            rows.append({
+                "Date": date_str,
+                "Website": s_name,
+                "Action Type": atype.replace("_", " ").title(),
+                "Post / Media": a.get("post_title") or (f"Media #{a.get('media_id')}" if a.get("media_id") else "-"),
+                "Keyword / Trigger": a.get("focus_keyword") or a.get("reason") or "-",
+                "SEO Title / Alt Text": a.get("new_seo_title") or a.get("alt_text") or "-",
+                "Meta Description": a.get("new_meta_description") or "-",
+                "URL": a.get("url") or "-",
+                "Details": a.get("detail") or (f"{a.get('count')} broken links" if a.get("count") else "Completed"),
+            })
+    return rows
+
+
+def make_excel_or_csv(rows):
+    df = pd.DataFrame(rows) if rows else pd.DataFrame([{"Info": "No actions recorded"}])
+    try:
+        import openpyxl  # noqa: F401
+        buf = io.BytesIO()
+        with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+            df.to_excel(writer, index=False, sheet_name="SEO_Agent_Logs")
+        return buf.getvalue(), "xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    except ImportError:
+        return df.to_csv(index=False).encode("utf-8"), "csv", "text/csv"
+
+
 def check_gemini():
     models = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
     for m in models:
@@ -346,7 +392,6 @@ def render_pill(ok, label_ok="Operational", label_err="Action Needed"):
 
 sites, _, gh_sync_err = load_sites()
 
-# --- Flash Notification Display ---
 if "flash_msg" in st.session_state:
     msg = st.session_state.pop("flash_msg")
     st.toast(msg, icon="✅")
@@ -622,7 +667,7 @@ elif page == "📋 AI Activity Feed":
     st.markdown(
         "<div class='saas-header'>"
         "<div class='saas-header-title'>Autonomous AI SEO Activity Feed</div>"
-        "<div class='saas-header-sub'>Daily log of published blogs, Rank Math optimizations, internal links, alt texts, and self-healing diagnostics</div>"
+        "<div class='saas-header-sub'>Inspect each day's actions and export clean Excel (.xlsx) reports in one click</div>"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -634,10 +679,43 @@ elif page == "📋 AI Activity Feed":
             reverse=True,
         )
         if files:
-            selected_file = st.selectbox("Select Execution Date", files)
+            c_date, c_dl1, c_dl2 = st.columns([2, 1.2, 1.2])
+            with c_date:
+                selected_file = st.selectbox("Select Execution Date", files)
+
             raw_log, _ = gh_get_file(f"logs/{selected_file}")
-            if raw_log:
-                log_data = json.loads(raw_log)
+            log_data = json.loads(raw_log) if raw_log else {}
+            day_rows = flatten_log_rows(log_data)
+            day_bytes, ext, mime = make_excel_or_csv(day_rows)
+
+            with c_dl1:
+                st.write("")
+                st.download_button(
+                    label=f"📥 Download Day ({ext.upper()})",
+                    data=day_bytes,
+                    file_name=f"seo_daily_{log_data.get('date', 'report')}.{ext}",
+                    mime=mime,
+                    use_container_width=True,
+                )
+
+            with c_dl2:
+                st.write("")
+                all_rows = []
+                for fname in files[:30]:
+                    r_txt, _ = gh_get_file(f"logs/{fname}")
+                    if r_txt:
+                        all_rows.extend(flatten_log_rows(json.loads(r_txt)))
+                all_bytes, all_ext, all_mime = make_excel_or_csv(all_rows)
+                st.download_button(
+                    label=f"📊 Download All Days ({all_ext.upper()})",
+                    data=all_bytes,
+                    file_name=f"seo_all_days_history.{all_ext}",
+                    mime=all_mime,
+                    type="primary",
+                    use_container_width=True,
+                )
+
+            if log_data:
                 for s_name, acts in log_data.get("sites", {}).items():
                     blogs = [a for a in acts if a.get("type") == "blog_published"]
                     links = [a for a in acts if a.get("type") == "internal_links_added"]
