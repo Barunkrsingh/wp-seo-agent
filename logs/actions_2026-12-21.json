@@ -3,14 +3,62 @@
   "sites": {
     "Prime Mentor": [
       {
-        "type": "error",
-        "detail": "Site error: HTTPSConnectionPool(host='primementor.com.au', port=443): Max retries exceeded with url: /wp-json/wp/v2/posts?per_page=25&status=publish (Caused by ConnectTimeoutError(<HTTPSConnection(host='primementor.com.au', port=443) at 0x7fce0f5dda50>, 'Connection to primementor.com.au timed out. (connect timeout=25)'))"
+        "type": "warning",
+        "detail": "Gemini/Update failed for post 5384: Gemini HTTP 503 (gemini-3.5-flash-lite): {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\n    \"status\": \"UNAVAILABLE\"\n  }\n}\n"
+      },
+      {
+        "type": "warning",
+        "detail": "Post 5383 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
+      },
+      {
+        "type": "warning",
+        "detail": "Post 5382 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
+      },
+      {
+        "type": "warning",
+        "detail": "Post 5381 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
+      },
+      {
+        "type": "warning",
+        "detail": "Alt text failed for media 44: Gemini HTTP 503 (gemini-3.5-flash-lite): {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\n    \"status\": \"UNAVAILABLE\"\n  }\n}\n"
+      },
+      {
+        "type": "broken_links_found",
+        "count": 2,
+        "links": [
+          {
+            "post": "https://primementor.com.au/daily-free-game-casino/",
+            "broken_url": "https://portfolio.spacetechgiftshop.com/2026/11/27/casinos-that-accept-flexepin-in-canada-2026-voucher-limits-exit-rails-and-real-payout-math/",
+            "status": "timeout/error"
+          },
+          {
+            "post": "https://primementor.com.au/daily-free-game-casino/",
+            "broken_url": "https://portfolio.spacetechgiftshop.com/2026/11/27/casinos-that-accept-flexepin-in-canada-2026-voucher-limits-exit-rails-and-real-payout-math/",
+            "status": "timeout/error"
+          }
+        ]
       }
     ],
     "JKR Finance": [
       {
-        "type": "error",
-        "detail": "Site error: HTTPSConnectionPool(host='jkrfinance.com', port=443): Max retries exceeded with url: /wp-json/wp/v2/posts?per_page=25&status=publish (Caused by ConnectTimeoutError(<HTTPSConnection(host='jkrfinance.com', port=443) at 0x7fce0d52d490>, 'Connection to jkrfinance.com timed out. (connect timeout=25)'))"
+        "type": "warning",
+        "detail": "Post 560 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
+      },
+      {
+        "type": "warning",
+        "detail": "Post 579 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
+      },
+      {
+        "type": "warning",
+        "detail": "Post 576 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
+      },
+      {
+        "type": "warning",
+        "detail": "Post 574 update HTTP 401: {\"code\":\"rest_cannot_edit\",\"message\":\"Sorry, you are not allowed to edit this post.\",\"data\":{\"status\":401}}"
+      },
+      {
+        "type": "warning",
+        "detail": "Alt text failed for media 484: Gemini HTTP 503 (gemini-3.5-flash-lite): {\n  \"error\": {\n    \"code\": 503,\n    \"message\": \"This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.\",\n    \"status\": \"UNAVAILABLE\"\n  }\n}\n"
       }
     ]
   }
