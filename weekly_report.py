@@ -2,6 +2,7 @@ import os
 import re
 import json
 import glob
+import time
 import smtplib
 import requests
 from urllib.parse import urlparse
@@ -47,7 +48,6 @@ def safe_str(text):
 
 def get_gsc_metrics(site):
     service = build("searchconsole", "v1", credentials=get_google_creds())
-
     end_curr = datetime.utcnow() - timedelta(days=3)
     start_curr = end_curr - timedelta(days=6)
     end_prev = start_curr - timedelta(days=1)
@@ -108,7 +108,6 @@ def get_ga4_metrics(site):
             )
         )
     )
-
     organic_filter = FilterExpression(
         filter=Filter(
             field_name="sessionDefaultChannelGroup",
@@ -121,11 +120,7 @@ def get_ga4_metrics(site):
             property=prop,
             date_ranges=[DateRange(start_date=f"{start_days_ago}daysAgo", end_date=f"{end_days_ago}daysAgo")],
             dimension_filter=host_filter,
-            metrics=[
-                Metric(name="activeUsers"),
-                Metric(name="sessions"),
-                Metric(name="screenPageViews")
-            ]
+            metrics=[Metric(name="activeUsers"), Metric(name="sessions"), Metric(name="screenPageViews")]
         )
         res = client.run_report(req)
         if not res.rows:
@@ -174,7 +169,7 @@ def load_weekly_actions(site_name):
 
 
 def get_ai_summary(site_name, gsc, ga4, actions):
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    models = [GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-2.0-flash"]
     headers = {"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY}
     prompt = f"""
 Summarize this weekly SEO report for '{site_name}' in 4 crisp, practical bullet points (clear simple English).
@@ -183,12 +178,17 @@ GSC: {json.dumps(gsc)}
 GA4: {json.dumps(ga4)}
 Agent Actions Count: {len(actions)}
 """
-    try:
-        r = requests.post(url, headers=headers, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=30)
-        r.raise_for_status()
-        return r.json()["candidates"][0]["content"]["parts"][0]["text"]
-    except Exception:
-        return "Summary unavailable this week."
+    for m in models:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent"
+            r = requests.post(url, headers=headers, json={"contents": [{"parts": [{"text": prompt}]}]}, timeout=30)
+            if r.ok:
+                return r.json()["candidates"][0]["content"]["parts"][0]["text"]
+            if r.status_code in (429, 500, 503):
+                time.sleep(2)
+        except Exception:
+            pass
+    return "Summary temporarily unavailable this week."
 
 
 def pct_change(curr, prev):
@@ -270,7 +270,11 @@ def build_pdf(report_data, pdf_path):
         else:
             for act in site_rep["actions"][:15]:
                 atype = act.get("type", "")
-                if atype == "seo_meta_updated":
+                if atype == "blog_published":
+                    line = f"[{act['date']}] Published New SEO Blog: {act.get('post_title', '')[:55]} (KW: {act.get('focus_keyword', '')})"
+                elif atype == "internal_links_added":
+                    line = f"[{act['date']}] Added Internal Links: {act.get('post_title', '')[:55]}"
+                elif atype == "seo_meta_updated":
                     line = f"[{act['date']}] Optimized Meta/Title: {act.get('post_title', '')[:50]} ({act.get('reason', '')})"
                 elif atype == "alt_text_fixed":
                     line = f"[{act['date']}] Added Alt Text (Media #{act.get('media_id')}): {act.get('alt_text', '')[:55]}"
