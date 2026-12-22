@@ -92,7 +92,10 @@ def call_gemini(prompt):
             resp = requests.post(url, headers=headers, json=payload, timeout=60)
             if resp.ok:
                 text = resp.json()["candidates"][0]["content"]["parts"][0]["text"]
-                return json.loads(text)
+                parsed = json.loads(text)
+                if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
+                    parsed = parsed[0]
+                return parsed
             last_err = f"Gemini HTTP {resp.status_code} ({model}): {resp.text[:250]}"
             if resp.status_code in (429, 500, 503):
                 time.sleep(3)
@@ -138,7 +141,7 @@ def get_site_brand_context(site):
         if home.ok:
             soup = BeautifulSoup(home.text, "html.parser")
             footer = soup.find("footer")
-            footer_text = " ".join(footer.get_text(" ", strip=True).split())[:600] if footer else ""
+            footer_txt = " ".join(footer.get_text(" ", strip=True).split())[:600] if footer else ""
             for tag in soup(["script", "style", "noscript"]):
                 tag.decompose()
             if soup.title:
@@ -149,21 +152,20 @@ def get_site_brand_context(site):
             home_text = " ".join(soup.get_text(" ", strip=True).split())[:1200]
             if home_text:
                 parts.append(f"Homepage Content: {home_text}")
-            if footer_text:
-                parts.append(f"Footer & Address Info: {footer_text}")
+            if footer_txt:
+                parts.append(f"Footer & Address Info: {footer_txt}")
     except Exception:
         pass
 
     try:
         pr = requests.get(f"{base}/wp-json/wp/v2/pages?per_page=15&status=publish", headers=headers, timeout=20)
         if pr.ok:
-            priority_keys = ("contact", "about", "home", "service", "location", "who-we")
-            pages = pr.json()
-            sorted_pages = sorted(
-                pages,
+            priority_keys = ("contact", "about", "home", "service", "location")
+            pages = sorted(
+                pr.json(),
                 key=lambda p: 0 if any(k in p.get("slug", "").lower() for k in priority_keys) else 1
             )
-            for pg in sorted_pages[:5]:
+            for pg in pages[:5]:
                 ptitle = BeautifulSoup(pg["title"]["rendered"], "html.parser").get_text(strip=True)
                 ptext = " ".join(BeautifulSoup(pg["content"]["rendered"], "html.parser").get_text(" ", strip=True).split())[:700]
                 if ptext:
@@ -217,47 +219,67 @@ def create_fallback_banner(title, site_name, focus_keyword):
     return buf.getvalue(), "image/png", "png"
 
 
-def generate_and_upload_image(site, title, slug, focus_keyword, image_prompt):
+def fetch_openverse_photo(search_query):
+    try:
+        headers = {"User-Agent": "RankPulseSEOAgent/1.0"}
+        url = f"https://api.openverse.org/v1/images/?q={quote(search_query)}&page_size=6"
+        r = requests.get(url, headers=headers, timeout=20)
+        if not r.ok:
+            return None, None, None
+        for item in r.json().get("results", []):
+            img_url = item.get("url")
+            if not img_url:
+                continue
+            try:
+                ir = requests.get(img_url, headers=headers, timeout=20)
+                ctype = ir.headers.get("content-type", "").lower()
+                if ir.ok and ctype.startswith("image/") and "svg" not in ctype and len(ir.content) > 15000:
+                    mime = ctype.split(";")[0]
+                    ext = "png" if "png" in mime else "jpg"
+                    return ir.content, mime, ext
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return None, None, None
+
+
+def generate_and_upload_image(site, title, slug, focus_keyword, photo_search_query, image_prompt):
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
     img_bytes, mime_type, ext = None, "image/png", "png"
 
-    for img_model in ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"]:
-        try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{img_model}:generateContent"
-            r = requests.post(
-                url,
-                headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
-                json={
-                    "contents": [{"parts": [{"text": f"Create a clean, modern, text-free editorial blog featured illustration for: {image_prompt}"}]}],
-                    "generationConfig": {"responseModalities": ["IMAGE"]}
-                },
-                timeout=45,
-            )
-            if r.ok:
-                parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
-                for p in parts:
-                    if "inlineData" in p:
-                        img_bytes = base64.b64decode(p["inlineData"]["data"])
-                        mime_type = p["inlineData"].get("mimeType", "image/png")
-                        ext = "jpg" if "jpeg" in mime_type else "png"
-                        break
-            if img_bytes:
-                break
-        except Exception:
-            pass
+    # 1. Try real relevant photograph from Openverse (Free, topic-matched)
+    img_bytes, mime_type, ext = fetch_openverse_photo(photo_search_query)
 
+    # 2. Fallback: Try Gemini native image generation
     if not img_bytes:
-        try:
-            p_url = f"https://image.pollinations.ai/prompt/{quote(image_prompt + ', clean modern editorial illustration, no text')}?width=1200&height=630&nologo=true"
-            pr = requests.get(p_url, timeout=30)
-            if pr.ok and pr.headers.get("content-type", "").startswith("image/") and len(pr.content) > 5000:
-                img_bytes = pr.content
-                mime_type = pr.headers.get("content-type", "image/jpeg").split(";")[0]
-                ext = "png" if "png" in mime_type else "jpg"
-        except Exception:
-            pass
+        for img_model in ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"]:
+            try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{img_model}:generateContent"
+                r = requests.post(
+                    url,
+                    headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
+                    json={
+                        "contents": [{"parts": [{"text": f"Create a clean, modern, text-free editorial blog featured illustration for: {image_prompt}"}]}],
+                        "generationConfig": {"responseModalities": ["IMAGE"]}
+                    },
+                    timeout=45,
+                )
+                if r.ok:
+                    parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                    for p in parts:
+                        if "inlineData" in p:
+                            img_bytes = base64.b64decode(p["inlineData"]["data"])
+                            mime_type = p["inlineData"].get("mimeType", "image/png")
+                            ext = "jpg" if "jpeg" in mime_type else "png"
+                            break
+                if img_bytes:
+                    break
+            except Exception:
+                pass
 
+    # 3. Guaranteed Fallback: Crisp branded 1200x630 Cover Image
     if not img_bytes:
         img_bytes, mime_type, ext = create_fallback_banner(title, site["name"], focus_keyword)
 
@@ -390,6 +412,37 @@ def get_gsc_top_query_for_page(site, page_url):
     }
     res = service.searchanalytics().query(siteUrl=site["gsc_url"], body=body).execute()
     return [r["keys"][0] for r in res.get("rows", [])]
+
+
+def inspect_recent_posts_indexing(site, posts, brand_context, forbidden_str, actions):
+    try:
+        service = build("searchconsole", "v1", credentials=get_google_creds())
+        checked = 0
+        not_indexed = []
+        for p in posts[:8]:
+            title_text = BeautifulSoup(p["title"]["rendered"], "html.parser").get_text()
+            if is_spam_topic(title_text + " " + p["link"], brand_context, forbidden_str):
+                continue
+            if checked >= 3:
+                break
+            checked += 1
+            res = service.urlInspection().index().inspect(
+                body={"inspectionUrl": p["link"], "siteUrl": site["gsc_url"]}
+            ).execute()
+            idx_res = res.get("inspectionResult", {}).get("indexStatusResult", {})
+            verdict = idx_res.get("verdict", "UNKNOWN")
+            state = idx_res.get("coverageState", "")
+            if verdict != "PASS":
+                not_indexed.append({"title": title_text[:50], "url": p["link"], "state": state or verdict})
+        if not_indexed:
+            actions.append({
+                "type": "gsc_unindexed_detected",
+                "count": len(not_indexed),
+                "detail": "; ".join(f"{x['title']} ({x['state']})" for x in not_indexed),
+                "pages": not_indexed,
+            })
+    except Exception as e:
+        actions.append({"type": "warning", "detail": f"GSC URL inspection skipped: {clean_err(e)}"})
 
 
 def evaluate_past_optimizations(site, history, actions):
@@ -646,6 +699,8 @@ def validate_blog_quality(blog, brand_context, forbidden_str):
         issues.append("Focus keyword missing from article body")
     if "<h2" not in html.lower():
         issues.append("Missing <h2> subheadings")
+    if "<h1" in html.lower():
+        issues.append("Remove <h1> from body content (WordPress Title is already the H1; use <h2> and <h3>)")
     if len(text_only.split()) < 550:
         issues.append("Article is shorter than 550 words")
     return issues
@@ -666,6 +721,13 @@ def maybe_publish_blog_post(site, posts, brand_context, forbidden_str, country, 
         p for p in posts
         if not is_spam_topic(BeautifulSoup(p["title"]["rendered"], "html.parser").get_text() + " " + p["link"], brand_context, forbidden_str)
     ]
+
+    # Inherit template from existing clean post if site uses a custom post template
+    existing_template = ""
+    for cp in clean_posts:
+        if cp.get("template"):
+            existing_template = cp["template"]
+            break
 
     existing_titles = [BeautifulSoup(p["title"]["rendered"], "html.parser").get_text() for p in clean_posts[:20]]
     existing_links = [
@@ -703,10 +765,10 @@ Winning Title Styles on This Site: {json.dumps(winning_examples)}
 
 Strict Country-Focused & On-Page SEO Rules:
 1. Pick ONE high-value, low-competition topic strictly aligned with the Brand Identity and specifically targeting Google searchers in {country or 'the website address country'}.
-2. Use local spelling, local currency, local examples, and country-specific terminology (e.g., if Australia, use Australian English, AUD, Australian regulations/context — NOT US/other-country advice).
+2. Use local spelling, local currency, local examples, and country-specific terminology (e.g., if Australia, use Australian English, AUD, Australian regulations/context).
 3. NEVER write about forbidden or unrelated topics (like casino, gambling, betting, slots, crypto scams).
 4. Include the exact Focus Keyword in: the Blog Title, the URL Slug, the SEO Title, the Meta Description, the very first <p> paragraph, and at least one <h2> subheading.
-5. Write 900-1200 words of genuinely helpful, readable HTML using <h2>, <h3>, <p>, <ul><li>, and a helpful FAQ section at the bottom.
+5. Do NOT use <h1> inside html_content (WordPress renders Title as H1). Use clean <h2>, <h3>, <p>, <ul><li>, and a helpful FAQ section at the bottom. Write 900-1200 words.
 6. Naturally include 2 internal <a href="..."> links to the existing clean posts listed above (if available).
 7. Do NOT invent fake statistics or guarantees.
 
@@ -718,7 +780,8 @@ Return STRICT JSON with keys:
 - "seo_title": Rank Math SEO title starting with focus keyword (max 58 chars)
 - "seo_description": persuasive meta description with focus keyword & CTA (135-155 chars)
 - "focus_keyword": primary 2-4 word keyword
-- "image_prompt": short English visual description for the blog featured illustration (no text in image)
+- "photo_search_query": 2-4 simple English words for searching a real stock photograph matching this post (e.g. "home mortgage advisor desk" or "student studying laptop")
+- "image_prompt": short English visual description for editorial illustration fallback (no text)
 - "html_content": full HTML article body
 """
     try:
@@ -744,6 +807,7 @@ Return complete corrected JSON with the exact same keys.
             blog["title"],
             blog["slug"],
             focus_kw,
+            blog.get("photo_search_query", focus_kw),
             blog.get("image_prompt", blog["title"])
         )
 
@@ -771,6 +835,8 @@ Return complete corrected JSON with the exact same keys.
                 "rank_math_focus_keyword": focus_kw,
             }
         }
+        if existing_template:
+            payload["template"] = existing_template
         if media_id:
             payload["featured_media"] = media_id
         if tag_ids:
@@ -874,6 +940,7 @@ def main():
                 maybe_publish_blog_post(site, posts, brand_context, forbidden_str, country, history, site_actions)
                 optimize_missing_alt_texts(site, site_actions)
                 check_broken_links(site, site_actions)
+                inspect_recent_posts_indexing(site, posts, brand_context, forbidden_str, site_actions)
         except Exception as e:
             site_actions.append({"type": "error", "detail": f"Site error: {clean_err(e)}"})
         daily_log["sites"][site["name"]] = site_actions
