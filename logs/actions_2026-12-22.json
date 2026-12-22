@@ -3,27 +3,57 @@
   "sites": {
     "Prime Mentor": [
       {
-        "type": "seo_meta_updated",
-        "post_title": "The Benefits of Hosting Payment Services In-House vs. Outsourcing",
-        "url": "https://primementor.com.au/the-benefits-of-hosting-payment-services-in-house-vs-outsourcing/",
-        "reason": "Missing SEO Title/Description",
-        "new_seo_title": "Academic Mentoring & Tutoring Sydney | Prime Mentor",
-        "new_meta_description": "Discover personalized tutoring and academic mentoring in Sydney. Build effective study habits, manage school pressure, and achieve excellence with Prime Mentor."
+        "type": "alt_text_fixed",
+        "media_id": 5494,
+        "alt_text": "Cropped software interface screenshot showing recent activity data"
       },
       {
-        "type": "seo_meta_updated",
-        "post_title": "Legal Considerations When Playing at Mobile Casinos",
-        "url": "https://primementor.com.au/legal-considerations-when-playing-at-mobile-casinos/",
-        "reason": "Missing SEO Title/Description",
-        "new_seo_title": "Academic Mentoring Services in Sydney | Prime Mentor",
-        "new_meta_description": "Discover personalized tutoring and academic mentoring in Sydney. Help your child overcome academic pressure and achieve excellence with Prime Mentor."
+        "type": "alt_text_fixed",
+        "media_id": 5493,
+        "alt_text": "Screenshot of software interface showing data analytics dashboard"
       },
       {
-        "type": "internal_links_added",
-        "post_title": "The Influence of AI on Online Gambling",
-        "url": "https://primementor.com.au/the-influence-of-ai-on-online-gambling-2/"
+        "type": "alt_text_fixed",
+        "media_id": 5492,
+        "alt_text": "PM logo branding"
+      },
+      {
+        "type": "broken_links_found",
+        "count": 1,
+        "links": [
+          {
+            "post": "https://primementor.com.au/science-tutoring-support/",
+            "broken_url": "https://primementor.com.au/the-benefits-of-hosting-payment-services-in-house-vs-outsourcing/",
+            "status": 404
+          }
+        ]
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 1,
+        "detail": "Struggling With Science? Here’s How the Right Supp (Discovered - currently not indexed)",
+        "pages": [
+          {
+            "title": "Struggling With Science? Here’s How the Right Supp",
+            "url": "https://primementor.com.au/science-tutoring-support/",
+            "state": "Discovered - currently not indexed"
+          }
+        ]
       }
     ],
-    "JKR Finance": []
+    "JKR Finance": [
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 1,
+        "detail": "Personal Loans in Cranbourne: Fast & Flexible Fund (URL is unknown to Google)",
+        "pages": [
+          {
+            "title": "Personal Loans in Cranbourne: Fast & Flexible Fund",
+            "url": "https://jkrfinance.com/personal-loans-cranbourne-fast-flexible-funding/",
+            "state": "URL is unknown to Google"
+          }
+        ]
+      }
+    ]
   }
 }
