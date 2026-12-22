@@ -1,0 +1,29 @@
+{
+  "date": "2026-12-22",
+  "sites": {
+    "Prime Mentor": [
+      {
+        "type": "seo_meta_updated",
+        "post_title": "The Benefits of Hosting Payment Services In-House vs. Outsourcing",
+        "url": "https://primementor.com.au/the-benefits-of-hosting-payment-services-in-house-vs-outsourcing/",
+        "reason": "Missing SEO Title/Description",
+        "new_seo_title": "Academic Mentoring & Tutoring Sydney | Prime Mentor",
+        "new_meta_description": "Discover personalized tutoring and academic mentoring in Sydney. Build effective study habits, manage school pressure, and achieve excellence with Prime Mentor."
+      },
+      {
+        "type": "seo_meta_updated",
+        "post_title": "Legal Considerations When Playing at Mobile Casinos",
+        "url": "https://primementor.com.au/legal-considerations-when-playing-at-mobile-casinos/",
+        "reason": "Missing SEO Title/Description",
+        "new_seo_title": "Academic Mentoring Services in Sydney | Prime Mentor",
+        "new_meta_description": "Discover personalized tutoring and academic mentoring in Sydney. Help your child overcome academic pressure and achieve excellence with Prime Mentor."
+      },
+      {
+        "type": "internal_links_added",
+        "post_title": "The Influence of AI on Online Gambling",
+        "url": "https://primementor.com.au/the-influence-of-ai-on-online-gambling-2/"
+      }
+    ],
+    "JKR Finance": []
+  }
+}
