@@ -232,10 +232,10 @@ def wp_headers(site):
 
 
 def call_gemini_json(prompt):
-    models = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash"]
+    models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3-flash-preview"]
     last_err = None
     for m in models:
-        for _ in range(2):
+        for wait_s in (3, 6):
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent"
             r = requests.post(
                 url,
@@ -250,7 +250,7 @@ def call_gemini_json(prompt):
                 return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
             last_err = f"HTTP {r.status_code}: {r.text[:200]}"
             if r.status_code in (429, 500, 503):
-                time.sleep(2)
+                time.sleep(wait_s)
                 continue
             break
     raise RuntimeError(last_err)
@@ -471,7 +471,7 @@ def make_excel_or_csv(rows):
 
 
 def check_gemini():
-    models = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+    models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3-flash-preview"]
     for m in models:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent"
@@ -913,11 +913,12 @@ elif page == "🔎 Indexing & Sitemaps":
     st.markdown(
         "<div class='saas-header'>"
         "<div class='saas-header-title'>GSC Indexing & Sitemap Monitor</div>"
-        "<div class='saas-header-sub'>Track Google index status, sitemap health, and open unindexed URLs in 1 click to Request Indexing</div>"
+        "<div class='saas-header-sub'>1-click copy any unindexed URL, open Search Console, and submit Request Indexing</div>"
         "</div>",
         unsafe_allow_html=True,
     )
 
+    IGNORE_UTILITY_SLUGS = ("/cart", "/checkout", "/my-account", "/hello-world")
     raw_idx, _ = gh_get_file("logs/indexing_status.json")
     if not raw_idx:
         st.info("No indexing report saved yet. Click **🚀 Run SEO Agent Now** in the sidebar to inspect sitemaps & URLs.")
@@ -929,11 +930,12 @@ elif page == "🔎 Indexing & Sitemaps":
             if not s_data:
                 continue
 
-            urls = s_data.get("urls", [])
+            urls = [u for u in s_data.get("urls", []) if not any(bad in u.get("url", "").lower() for bad in IGNORE_UTILITY_SLUGS)]
             failed = [u for u in urls if not u.get("indexed")]
             indexed = [u for u in urls if u.get("indexed")]
             sitemaps = s_data.get("sitemaps", [])
             gsc_res = s_data.get("gsc_url", s["gsc_url"])
+            gsc_open_url = f"https://search.google.com/search-console?resource_id={quote(gsc_res, safe='')}"
 
             with st.container(border=True):
                 st.markdown(f"### 🌐 {s_name} (`{gsc_res}`)")
@@ -942,7 +944,7 @@ elif page == "🔎 Indexing & Sitemaps":
                 m1, m2, m3, m4 = st.columns(4)
                 m1.metric("URLs Inspected", len(urls))
                 m2.metric("✅ Indexed on Google", len(indexed))
-                m3.metric("🚨 Failed / Not Indexed", len(failed))
+                m3.metric("🚨 Need Manual Indexing", len(failed))
                 m4.metric("🗺️ Sitemaps Found", len(sitemaps))
 
                 if sitemaps:
@@ -964,25 +966,25 @@ elif page == "🔎 Indexing & Sitemaps":
                     st.warning("No sitemaps listed in GSC yet. Submit `sitemap_index.xml` inside Google Search Console > Sitemaps.")
 
                 if failed:
-                    st.error(f"🚨 **{len(failed)} URL(s) Need Manual Request Indexing in GSC** (Click 'Open GSC ↗' → Click 'Request Indexing'):")
+                    st.error(f"🚨 **{len(failed)} URL(s) Need Manual Request Indexing in GSC** — Hover/Click the **📋 Copy** icon on the right of any URL, then click **Open GSC ↗** and paste it in the top search bar!")
+                    for u in failed:
+                        col_u, col_st, col_btn = st.columns([3.2, 1.6, 1.1])
+                        with col_u:
+                            st.code(u["url"], language=None)
+                        with col_st:
+                            st.caption(f"**{u.get('state', 'Not Indexed')}**\nLast crawl: {u.get('last_crawl') or 'Never'}")
+                        with col_btn:
+                            st.link_button("Open GSC ↗", gsc_open_url, use_container_width=True)
+
                     failed_rows = [
                         {
                             "URL": u["url"],
                             "Coverage State": u.get("state", "Not Indexed"),
                             "Last Crawl": u.get("last_crawl") or "Never",
-                            "Manual Action": f"https://search.google.com/search-console/inspect?resource_id={quote(gsc_res)}&id={quote(u['url'])}",
+                            "Open GSC": gsc_open_url,
                         }
                         for u in failed
                     ]
-                    st.dataframe(
-                        failed_rows,
-                        use_container_width=True,
-                        hide_index=True,
-                        column_config={
-                            "URL": st.column_config.LinkColumn("Page URL"),
-                            "Manual Action": st.column_config.LinkColumn("GSC Request Indexing", display_text="Open GSC ↗"),
-                        },
-                    )
                     f_bytes, f_ext, f_mime = make_excel_or_csv(failed_rows)
                     st.download_button(
                         label=f"📥 Download Failed Indexing List ({f_ext.upper()})",
@@ -991,7 +993,7 @@ elif page == "🔎 Indexing & Sitemaps":
                         mime=f_mime,
                     )
                 else:
-                    st.success("🎉 All inspected URLs are Indexed on Google!")
+                    st.success("🎉 All inspected SEO URLs are Indexed on Google!")
 
                 with st.expander(f"✅ View {len(indexed)} Indexed URL(s)"):
                     if indexed:
