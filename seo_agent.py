@@ -27,6 +27,7 @@ INDEXING_FILE = os.path.join(LOG_DIR, "indexing_status.json")
 os.makedirs(LOG_DIR, exist_ok=True)
 
 SPAM_TERMS = ["casino", "gambling", "betting", "poker", "slot", "flexepin", "jackpot", "roulette", "pokies", "sportsbook"]
+_CACHED_GEMINI_MODELS = None
 
 
 def is_spam_topic(text, brand_context="", forbidden_str=""):
@@ -76,8 +77,38 @@ def wp_headers(site):
     }
 
 
+def get_available_gemini_models():
+    global _CACHED_GEMINI_MODELS
+    if _CACHED_GEMINI_MODELS is not None:
+        return _CACHED_GEMINI_MODELS
+    found = []
+    try:
+        r = requests.get(
+            "https://generativelanguage.googleapis.com/v1beta/models",
+            headers={"x-goog-api-key": GEMINI_API_KEY},
+            timeout=15,
+        )
+        if r.ok:
+            for m in r.json().get("models", []):
+                name = m.get("name", "").replace("models/", "")
+                methods = m.get("supportedGenerationMethods", [])
+                low = name.lower()
+                if "generateContent" in methods and ("flash" in low or "gemma" in low) and not any(
+                    bad in low for bad in ("image", "tts", "audio", "embedding", "robotics")
+                ):
+                    found.append(name)
+    except Exception:
+        pass
+    ordered = []
+    for m in [GEMINI_MODEL, "gemini-3.5-flash-lite"] + found:
+        if m and m not in ordered:
+            ordered.append(m)
+    _CACHED_GEMINI_MODELS = ordered[:5]
+    return _CACHED_GEMINI_MODELS
+
+
 def call_gemini(prompt):
-    models_to_try = [GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-2.5-flash"]
+    models_to_try = get_available_gemini_models()
     headers = {
         "Content-Type": "application/json",
         "x-goog-api-key": GEMINI_API_KEY
@@ -88,7 +119,7 @@ def call_gemini(prompt):
     }
     last_err = None
     for model in models_to_try:
-        for _ in range(2):
+        for wait_sec in (3, 6, 10):
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             resp = requests.post(url, headers=headers, json=payload, timeout=60)
             if resp.ok:
@@ -99,7 +130,7 @@ def call_gemini(prompt):
                 return parsed
             last_err = f"Gemini HTTP {resp.status_code} ({model}): {resp.text[:250]}"
             if resp.status_code in (429, 500, 503):
-                time.sleep(3)
+                time.sleep(wait_sec)
                 continue
             break
     raise RuntimeError(last_err)
@@ -463,7 +494,6 @@ def get_gsc_top_query_for_page(site, page_url):
 
 
 def self_audit_and_heal(site, posts, brand_context, forbidden_str, actions):
-    """Self-monitoring: verifies recent clean posts have featured image, main site link, and Rank Math SEO, fixing mistakes automatically."""
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
     healed_count = 0
@@ -480,15 +510,13 @@ def self_audit_and_heal(site, posts, brand_context, forbidden_str, actions):
         updates = {}
         fixes_done = []
 
-        # 1. Heal missing featured image
         if not p.get("featured_media"):
             kw = meta.get("rank_math_focus_keyword") or title_text[:40]
-            mid, murl = generate_and_upload_image(site, title_text, p["slug"], kw, kw, title_text)
+            mid, _ = generate_and_upload_image(site, title_text, p["slug"], kw, kw, title_text)
             if mid:
                 updates["featured_media"] = mid
                 fixes_done.append("Added missing featured image")
 
-        # 2. Heal missing main website link in body
         if base not in raw_html:
             updates["content"] = raw_html + f'\n<p>Explore more or book with <a href="{base}/">{site["name"]}</a> (<a href="{base}/contact/">Contact Us</a>).</p>'
             fixes_done.append("Added missing website CTA link")
@@ -510,7 +538,6 @@ def inspect_gsc_sitemaps_and_indexing(site, posts, brand_context, forbidden_str,
     site_key = site["name"]
     service = build("searchconsole", "v1", credentials=get_google_creds())
 
-    # 1. Sitemap Health Check
     sitemaps_list = []
     try:
         sm_res = service.sitemaps().list(siteUrl=site["gsc_url"]).execute()
@@ -524,7 +551,6 @@ def inspect_gsc_sitemaps_and_indexing(site, posts, brand_context, forbidden_str,
     except Exception as e:
         actions.append({"type": "warning", "detail": f"Sitemap check skipped: {clean_err(e)}"})
 
-    # 2. Collect core pages + clean recent posts to inspect
     urls_to_check = [f"{base}/", f"{base}/blog/", f"{base}/about/", f"{base}/contact/"]
     for p in posts[:12]:
         title_text = BeautifulSoup(p["title"]["rendered"], "html.parser").get_text()
@@ -532,7 +558,6 @@ def inspect_gsc_sitemaps_and_indexing(site, posts, brand_context, forbidden_str,
             if p["link"] not in urls_to_check:
                 urls_to_check.append(p["link"])
 
-    # Fetch pages from WordPress too
     try:
         pr = requests.get(f"{base}/wp-json/wp/v2/pages?per_page=10&status=publish", headers=wp_headers(site), timeout=15)
         if pr.ok:
@@ -544,8 +569,6 @@ def inspect_gsc_sitemaps_and_indexing(site, posts, brand_context, forbidden_str,
 
     prev_site = indexing_store.get(site_key, {})
     prev_map = {u["url"]: u for u in prev_site.get("urls", []) if isinstance(u, dict) and "url" in u}
-
-    # Rotate so we inspect up to 8 URLs per run (oldest-checked first)
     urls_sorted = sorted(urls_to_check, key=lambda u: prev_map.get(u, {}).get("checked_at", ""))
     now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
 
