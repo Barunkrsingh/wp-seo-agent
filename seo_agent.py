@@ -93,17 +93,17 @@ def get_available_gemini_models():
                 name = m.get("name", "").replace("models/", "")
                 methods = m.get("supportedGenerationMethods", [])
                 low = name.lower()
-                if "generateContent" in methods and ("flash" in low or "gemma" in low) and not any(
+                if "generateContent" in methods and "gemini-3" in low and "flash" in low and not any(
                     bad in low for bad in ("image", "tts", "audio", "embedding", "robotics")
                 ):
                     found.append(name)
     except Exception:
         pass
     ordered = []
-    for m in [GEMINI_MODEL, "gemini-3.5-flash-lite"] + found:
+    for m in [GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3-flash-preview"] + found:
         if m and m not in ordered:
             ordered.append(m)
-    _CACHED_GEMINI_MODELS = ordered[:5]
+    _CACHED_GEMINI_MODELS = ordered[:4]
     return _CACHED_GEMINI_MODELS
 
 
@@ -117,9 +117,9 @@ def call_gemini(prompt):
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}
     }
-    last_err = None
+    best_err = None
     for model in models_to_try:
-        for wait_sec in (3, 6, 10):
+        for wait_sec in (5, 10, 15):
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             resp = requests.post(url, headers=headers, json=payload, timeout=60)
             if resp.ok:
@@ -128,12 +128,15 @@ def call_gemini(prompt):
                 if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
                     parsed = parsed[0]
                 return parsed
-            last_err = f"Gemini HTTP {resp.status_code} ({model}): {resp.text[:250]}"
+            err_msg = f"Gemini HTTP {resp.status_code} ({model}): {resp.text[:250]}"
             if resp.status_code in (429, 500, 503):
+                best_err = err_msg
                 time.sleep(wait_sec)
                 continue
+            if not best_err:
+                best_err = err_msg
             break
-    raise RuntimeError(last_err)
+    raise RuntimeError(best_err or "Gemini API unavailable")
 
 
 def get_site_brand_context(site):
@@ -280,32 +283,6 @@ def generate_and_upload_image(site, title, slug, focus_keyword, photo_search_que
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
     img_bytes, mime_type, ext = fetch_openverse_photo(photo_search_query)
-
-    if not img_bytes:
-        for img_model in ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"]:
-            try:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{img_model}:generateContent"
-                r = requests.post(
-                    url,
-                    headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
-                    json={
-                        "contents": [{"parts": [{"text": f"Create a clean, modern, text-free editorial blog featured illustration for: {image_prompt}"}]}],
-                        "generationConfig": {"responseModalities": ["IMAGE"]}
-                    },
-                    timeout=45,
-                )
-                if r.ok:
-                    parts = r.json().get("candidates", [{}])[0].get("content", {}).get("parts", [])
-                    for p in parts:
-                        if "inlineData" in p:
-                            img_bytes = base64.b64decode(p["inlineData"]["data"])
-                            mime_type = p["inlineData"].get("mimeType", "image/png")
-                            ext = "jpg" if "jpeg" in mime_type else "png"
-                            break
-                if img_bytes:
-                    break
-            except Exception:
-                pass
 
     if not img_bytes:
         img_bytes, mime_type, ext = create_fallback_banner(title, site["name"], focus_keyword)
@@ -1108,7 +1085,11 @@ def main():
     daily_log = load_json(log_path, {"date": today_str, "sites": {}})
 
     for site in SITES_CONFIG:
-        site_actions = daily_log["sites"].get(site["name"], [])
+        # Keep only completed successes from earlier runs today; clear stale warnings
+        site_actions = [
+            a for a in daily_log["sites"].get(site["name"], [])
+            if a.get("type") not in ("warning", "error", "gsc_unindexed_detected")
+        ]
         print(f"Running 5x/Day Self-Healing SEO Agent for: {site['name']}")
         try:
             brand_context, forbidden_str, country = get_site_brand_context(site)
