@@ -11,7 +11,7 @@ import streamlit as st
 import urllib3.util.connection as urllib3_cn
 from bs4 import BeautifulSoup
 from datetime import datetime, timedelta
-from urllib.parse import urlparse
+from urllib.parse import urlparse, quote
 from nacl import encoding, public, secret
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
@@ -624,6 +624,7 @@ with st.sidebar:
         [
             "🩺 Overview & Health",
             "📈 SEO Analytics",
+            "🔎 Indexing & Sitemaps",
             "🔍 Brand & Content Scanner",
             "📋 AI Activity Feed",
             "⚙️ Websites & Credentials",
@@ -633,7 +634,7 @@ with st.sidebar:
 
     st.divider()
     st.markdown("**Quick Triggers**")
-    if st.button("🚀 Run Daily SEO Agent", type="primary", use_container_width=True):
+    if st.button("🚀 Run SEO Agent Now", type="primary", use_container_width=True):
         r = requests.post(
             f"https://api.github.com/repos/{GITHUB_REPO}/actions/workflows/daily_seo.yml/dispatches",
             headers=GH_HEADERS,
@@ -641,7 +642,7 @@ with st.sidebar:
             timeout=20,
         )
         if r.status_code == 204:
-            st.toast("Daily SEO Agent started!", icon="🚀")
+            st.toast("SEO Agent started!", icon="🚀")
             st.success("Triggered! Check Activity Feed in ~1 min.")
         else:
             st.error(f"Trigger failed: HTTP {r.status_code}")
@@ -660,6 +661,7 @@ with st.sidebar:
             st.error(f"Trigger failed: HTTP {r.status_code}")
 
     st.divider()
+    st.caption(f"Schedule: **5x Daily Auto-SEO**")
     st.caption(f"Active Sites: **{len(sites)}**")
     if st.button("🔒 Sign Out", use_container_width=True):
         st.session_state["authenticated"] = False
@@ -668,11 +670,14 @@ with st.sidebar:
 if gh_sync_err:
     st.warning(f"⚠️ GitHub Sync Notice: `{gh_sync_err}`")
 
+# =========================================================
+# PAGE 1: OVERVIEW & HEALTH
+# =========================================================
 if page == "🩺 Overview & Health":
     st.markdown(
         f"<div class='saas-header'>"
         f"<div class='saas-header-title'>Command Overview & System Health</div>"
-        f"<div class='saas-header-sub'>Real-time API diagnostics, WordPress authentication, and organic visibility across {len(sites)} websites</div>"
+        f"<div class='saas-header-sub'>5x/day self-healing SEO agent, real-time diagnostics, and organic visibility across {len(sites)} websites</div>"
         f"</div>",
         unsafe_allow_html=True,
     )
@@ -715,7 +720,7 @@ if page == "🩺 Overview & Health":
 
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("AI Engine", "Online" if ok_g else "Busy", msg_g)
-    k2.metric("Managed Sites", f"{len(sites)}", "Auto-SEO Active")
+    k2.metric("Managed Sites", f"{len(sites)}", "5x/Day Self-Healing")
     k3.metric("7-Day Clicks", f"{hc['clicks']:,}", f"{hc['impr']:,} impressions")
     k4.metric("7-Day GA4 Users", f"{hc['users']:,}", f"Checked {hc['checked_at']}")
 
@@ -762,7 +767,7 @@ if page == "🩺 Overview & Health":
 
     st.write("")
     st.subheader("Recent GitHub Actions Runs")
-    runs_r = requests.get(f"https://api.github.com/repos/{GITHUB_REPO}/actions/runs?per_page=6", headers=GH_HEADERS, timeout=20)
+    runs_r = requests.get(f"https://api.github.com/repos/{GITHUB_REPO}/actions/runs?per_page=8", headers=GH_HEADERS, timeout=20)
     if runs_r.status_code == 200:
         run_rows = []
         for run in runs_r.json().get("workflow_runs", []):
@@ -782,6 +787,9 @@ if page == "🩺 Overview & Health":
             column_config={"Logs": st.column_config.LinkColumn("GitHub Run", display_text="Open ↗")},
         )
 
+# =========================================================
+# PAGE 2: SEO ANALYTICS
+# =========================================================
 elif page == "📈 SEO Analytics":
     st.markdown(
         "<div class='saas-header'>"
@@ -898,6 +906,112 @@ elif page == "📈 SEO Analytics":
     except Exception as e:
         st.error(f"Could not fetch Search Console analytics: {e}")
 
+# =========================================================
+# PAGE 3: GSC INDEXING & SITEMAPS
+# =========================================================
+elif page == "🔎 Indexing & Sitemaps":
+    st.markdown(
+        "<div class='saas-header'>"
+        "<div class='saas-header-title'>GSC Indexing & Sitemap Monitor</div>"
+        "<div class='saas-header-sub'>Track Google index status, sitemap health, and open unindexed URLs in 1 click to Request Indexing</div>"
+        "</div>",
+        unsafe_allow_html=True,
+    )
+
+    raw_idx, _ = gh_get_file("logs/indexing_status.json")
+    if not raw_idx:
+        st.info("No indexing report saved yet. Click **🚀 Run SEO Agent Now** in the sidebar to inspect sitemaps & URLs.")
+    else:
+        idx_store = json.loads(raw_idx)
+        for s in sites:
+            s_name = s["name"]
+            s_data = idx_store.get(s_name)
+            if not s_data:
+                continue
+
+            urls = s_data.get("urls", [])
+            failed = [u for u in urls if not u.get("indexed")]
+            indexed = [u for u in urls if u.get("indexed")]
+            sitemaps = s_data.get("sitemaps", [])
+            gsc_res = s_data.get("gsc_url", s["gsc_url"])
+
+            with st.container(border=True):
+                st.markdown(f"### 🌐 {s_name} (`{gsc_res}`)")
+                st.caption(f"Last Checked: {s_data.get('updated_at', '-')}")
+
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("URLs Inspected", len(urls))
+                m2.metric("✅ Indexed on Google", len(indexed))
+                m3.metric("🚨 Failed / Not Indexed", len(failed))
+                m4.metric("🗺️ Sitemaps Found", len(sitemaps))
+
+                if sitemaps:
+                    st.markdown("**🗺️ Google Search Console Sitemaps**")
+                    st.dataframe(
+                        [
+                            {
+                                "Sitemap URL": sm.get("path"),
+                                "Last Submitted": sm.get("last_submitted") or "-",
+                                "Errors": sm.get("errors", 0),
+                                "Warnings": sm.get("warnings", 0),
+                            }
+                            for sm in sitemaps
+                        ],
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+                else:
+                    st.warning("No sitemaps listed in GSC yet. Submit `sitemap_index.xml` inside Google Search Console > Sitemaps.")
+
+                if failed:
+                    st.error(f"🚨 **{len(failed)} URL(s) Need Manual Request Indexing in GSC** (Click 'Open GSC ↗' → Click 'Request Indexing'):")
+                    failed_rows = [
+                        {
+                            "URL": u["url"],
+                            "Coverage State": u.get("state", "Not Indexed"),
+                            "Last Crawl": u.get("last_crawl") or "Never",
+                            "Manual Action": f"https://search.google.com/search-console/inspect?resource_id={quote(gsc_res)}&id={quote(u['url'])}",
+                        }
+                        for u in failed
+                    ]
+                    st.dataframe(
+                        failed_rows,
+                        use_container_width=True,
+                        hide_index=True,
+                        column_config={
+                            "URL": st.column_config.LinkColumn("Page URL"),
+                            "Manual Action": st.column_config.LinkColumn("GSC Request Indexing", display_text="Open GSC ↗"),
+                        },
+                    )
+                    f_bytes, f_ext, f_mime = make_excel_or_csv(failed_rows)
+                    st.download_button(
+                        label=f"📥 Download Failed Indexing List ({f_ext.upper()})",
+                        data=f_bytes,
+                        file_name=f"unindexed_urls_{s_name.lower().replace(' ', '_')}.{f_ext}",
+                        mime=f_mime,
+                    )
+                else:
+                    st.success("🎉 All inspected URLs are Indexed on Google!")
+
+                with st.expander(f"✅ View {len(indexed)} Indexed URL(s)"):
+                    if indexed:
+                        st.dataframe(
+                            [
+                                {
+                                    "URL": u["url"],
+                                    "Status": u.get("state", "Indexed"),
+                                    "Last Crawl": u.get("last_crawl") or "-",
+                                }
+                                for u in indexed
+                            ],
+                            use_container_width=True,
+                            hide_index=True,
+                            column_config={"URL": st.column_config.LinkColumn("Page URL")},
+                        )
+
+# =========================================================
+# PAGE 4: BRAND & CONTENT SCANNER
+# =========================================================
 elif page == "🔍 Brand & Content Scanner":
     st.markdown(
         "<div class='saas-header'>"
@@ -1034,11 +1148,14 @@ elif page == "🔍 Brand & Content Scanner":
                     column_config={"URL": st.column_config.LinkColumn("Post", display_text="Open ↗")},
                 )
 
+# =========================================================
+# PAGE 5: AI ACTIVITY FEED
+# =========================================================
 elif page == "📋 AI Activity Feed":
     st.markdown(
         "<div class='saas-header'>"
         "<div class='saas-header-title'>Autonomous AI SEO Activity Feed</div>"
-        "<div class='saas-header-sub'>Inspect each day's actions and export clean Excel (.xlsx) reports in one click</div>"
+        "<div class='saas-header-sub'>Inspect each day's actions, self-healing fixes, and export clean Excel (.xlsx) reports in one click</div>"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -1092,7 +1209,8 @@ elif page == "📋 AI Activity Feed":
                     links = [a for a in acts if a.get("type") == "internal_links_added"]
                     meta_updates = [a for a in acts if a.get("type") == "seo_meta_updated"]
                     alt_fixes = [a for a in acts if a.get("type") == "alt_text_fixed"]
-                    wins = [a for a in acts if a.get("type") == "seo_learned_win"]
+                    heals = [a for a in acts if a.get("type") == "self_healed"]
+                    wins = [a for a in acts if a.get("type") in ("seo_learned_win", "keyword_strategy_refreshed")]
                     broken_items = [a for a in acts if a.get("type") == "broken_links_found"]
                     warnings = [a for a in acts if a.get("type") in ("warning", "error")]
 
@@ -1102,12 +1220,17 @@ elif page == "📋 AI Activity Feed":
                         m1.metric("Blogs Published", len(blogs))
                         m2.metric("Meta Optimized", len(meta_updates))
                         m3.metric("Internal Links", len(links))
-                        m4.metric("Alt Texts Fixed", len(alt_fixes))
+                        m4.metric("Self-Healed", len(heals) + len(alt_fixes))
                         m5.metric("Warnings", len(warnings))
 
                         if wins:
                             for w in wins:
-                                st.success(f"📈 **Self-Learning Win:** `{w.get('post_title')}` ({w.get('detail')})")
+                                st.success(f"📈 **AI Optimization & Strategy:** {w.get('post_title', '')} — {w.get('detail')}")
+
+                        if heals:
+                            st.info("🩹 **Self-Healing Mistakes Fixed Automatically:**")
+                            for h in heals:
+                                st.write(f"- **{h.get('post_title')}**: {h.get('detail')} → [View]({h.get('url')})")
 
                         if blogs:
                             st.markdown("**📝 New SEO Blog Posts Published**")
@@ -1174,10 +1297,13 @@ elif page == "📋 AI Activity Feed":
                                     else:
                                         st.write(f"- {detail}")
         else:
-            st.info("No execution logs found yet. Trigger 'Run Daily SEO Agent' from the sidebar.")
+            st.info("No execution logs found yet. Trigger 'Run SEO Agent Now' from the sidebar.")
     else:
         st.info("Logs folder not found yet.")
 
+# =========================================================
+# PAGE 6: WEBSITES & CREDENTIALS
+# =========================================================
 elif page == "⚙️ Websites & Credentials":
     st.markdown(
         "<div class='saas-header'>"
