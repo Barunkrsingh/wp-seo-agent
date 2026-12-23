@@ -2,7 +2,7 @@ name: Daily WordPress SEO Agent
 
 on:
   schedule:
-    - cron: '0 1,5,10,15,20 * * *' # Din mein 5 baar (6:30 AM, 10:30 AM, 3:30 PM, 8:30 PM, 1:30 AM IST)
+    - cron: '0 1,5,10,15,20 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Fonts for Blog Cover Images
-        run: sudo apt-get update && sudo-get_fix || sudo apt-get install -y fonts-dejavu-core
+        run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
