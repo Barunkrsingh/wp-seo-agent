@@ -249,10 +249,8 @@ def generate_and_upload_image(site, title, slug, focus_keyword, photo_search_que
     headers = wp_headers(site)
     img_bytes, mime_type, ext = None, "image/png", "png"
 
-    # 1. Try real relevant photograph from Openverse (Free, topic-matched)
     img_bytes, mime_type, ext = fetch_openverse_photo(photo_search_query)
 
-    # 2. Fallback: Try Gemini native image generation
     if not img_bytes:
         for img_model in ["gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"]:
             try:
@@ -279,7 +277,6 @@ def generate_and_upload_image(site, title, slug, focus_keyword, photo_search_que
             except Exception:
                 pass
 
-    # 3. Guaranteed Fallback: Crisp branded 1200x630 Cover Image
     if not img_bytes:
         img_bytes, mime_type, ext = create_fallback_banner(title, site["name"], focus_keyword)
 
@@ -335,7 +332,7 @@ def get_or_create_tags(site, tag_names):
     return tag_ids
 
 
-def get_gsc_queries(site, limit=25):
+def get_gsc_queries(site, limit=30):
     service = build("searchconsole", "v1", credentials=get_google_creds())
     end_date = (datetime.utcnow() - timedelta(days=3)).strftime("%Y-%m-%d")
     start_date = (datetime.utcnow() - timedelta(days=31)).strftime("%Y-%m-%d")
@@ -352,6 +349,58 @@ def get_gsc_queries(site, limit=25):
         }
         for r in res.get("rows", [])
     ]
+
+
+def refresh_keyword_strategy_15d(site, posts, brand_context, forbidden_str, country, history, actions):
+    site_key = site["name"]
+    site_hist = history.setdefault(site_key, {})
+    now = datetime.utcnow()
+
+    last_refresh = site_hist.get("last_kw_refresh_at")
+    queue = site_hist.get("target_keyword_queue", [])
+    if last_refresh and (now - datetime.fromisoformat(last_refresh)).days < 15 and len(queue) >= 3:
+        return
+
+    try:
+        gsc_q = [q for q in get_gsc_queries(site, limit=50) if not is_spam_topic(q["query"], brand_context, forbidden_str)]
+    except Exception:
+        gsc_q = []
+
+    ranking_winners = [q["query"] for q in gsc_q if q["clicks"] > 0 or q["position"] <= 20][:15]
+    site_hist["winning_keywords"] = ranking_winners
+
+    existing_titles = [BeautifulSoup(p["title"]["rendered"], "html.parser").get_text() for p in posts[:30]]
+    used_kws = site_hist.get("used_blog_keywords", [])
+
+    prompt = f"""
+You are a Geo-Targeted SEO Keyword Strategist for '{site["name"]}' ({site["wp_url"]}).
+Brand Identity & Address:
+{brand_context[:1800]}
+
+Target Country: {country or 'Infer from website address'}
+Keywords Already Ranking (KEEP & BUILD ON THESE): {json.dumps(ranking_winners)}
+Already Used Keywords (DO NOT repeat): {json.dumps(used_kws[-30:])}
+Existing Blog Titles (DO NOT duplicate): {json.dumps(existing_titles)}
+
+Task: Generate 30 fresh, high-intent, low-competition long-tail SEO keywords specifically searched by people in {country or 'the website local market'} that match this business's core services.
+Return STRICT JSON: {{"keywords": ["keyword 1", "keyword 2", ...]}}
+"""
+    try:
+        res = call_gemini(prompt)
+        new_kws = [
+            k.strip() for k in res.get("keywords", [])
+            if isinstance(k, str) and len(k.strip()) > 4 and not is_spam_topic(k, brand_context, forbidden_str)
+            and k.strip().lower() not in [u.lower() for u in used_kws]
+        ]
+        if new_kws:
+            site_hist["target_keyword_queue"] = new_kws[:30]
+            site_hist["last_kw_refresh_at"] = now.isoformat()
+            actions.append({
+                "type": "keyword_strategy_refreshed",
+                "detail": f"Kept {len(ranking_winners)} ranking keywords & queued {len(new_kws[:30])} new {country or 'local'} keywords"
+            })
+    except Exception as e:
+        actions.append({"type": "warning", "detail": f"Keyword strategy refresh skipped: {clean_err(e)}"})
 
 
 def get_gsc_page_metrics_map(site):
@@ -464,7 +513,7 @@ def evaluate_past_optimizations(site, history, actions):
         page_url = rec.get("url")
         if not upd_at or not page_url:
             continue
-        if (now - datetime.fromisoformat(upd_at)).days < 14:
+        if (now - datetime.fromisoformat(upd_at)).days < 15:
             continue
         curr = metrics_map.get(page_url)
         if not curr:
@@ -479,7 +528,7 @@ def evaluate_past_optimizations(site, history, actions):
             actions.append({
                 "type": "seo_learned_win",
                 "post_title": rec.get("seo_title", ""),
-                "detail": f"CTR {base_ctr}% -> {curr['ctr']}%, Pos {base_pos} -> {curr['position']}"
+                "detail": f"Kept winner (CTR {base_ctr}% -> {curr['ctr']}%, Pos {base_pos} -> {curr['position']})"
             })
         else:
             rec["outcome"] = "needs_retry"
@@ -536,15 +585,15 @@ def optimize_posts(site, brand_context, forbidden_str, country, history, actions
         last_rec = history[site_key].get(post_id_str)
         if isinstance(last_rec, str):
             last_dt = datetime.fromisoformat(last_rec)
-            if (now - last_dt).days < 14:
+            if (now - last_dt).days < 15:
                 continue
         elif isinstance(last_rec, dict):
             if last_rec.get("outcome") != "needs_retry" and last_rec.get("updated_at"):
                 last_dt = datetime.fromisoformat(last_rec["updated_at"])
-                if (now - last_dt).days < 14:
+                if (now - last_dt).days < 15:
                     continue
             if last_rec.get("outcome") == "needs_retry":
-                reason = "Self-Improvement Retry (Previous CTR did not improve)"
+                reason = "15-Day Keyword Refresh (Replacing non-ranking title/keyword)"
 
         attempts += 1
         queries = []
@@ -706,30 +755,29 @@ def validate_blog_quality(blog, brand_context, forbidden_str):
     return issues
 
 
-def maybe_publish_blog_post(site, posts, brand_context, forbidden_str, country, history, actions):
+def publish_daily_blog_post(site, posts, brand_context, forbidden_str, country, history, actions):
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
     site_key = site["name"]
     now = datetime.utcnow()
+    today_str = now.strftime("%Y-%m-%d")
 
-    last_blog = history[site_key].get("last_blog_post_at")
-    if last_blog:
-        if (now - datetime.fromisoformat(last_blog)).days < 3:
-            return
+    last_blog = history[site_key].get("last_blog_post_at", "")
+    if last_blog[:10] == today_str:
+        return  # Already published 1 blog post today
 
     clean_posts = [
         p for p in posts
         if not is_spam_topic(BeautifulSoup(p["title"]["rendered"], "html.parser").get_text() + " " + p["link"], brand_context, forbidden_str)
     ]
 
-    # Inherit template from existing clean post if site uses a custom post template
     existing_template = ""
     for cp in clean_posts:
         if cp.get("template"):
             existing_template = cp["template"]
             break
 
-    existing_titles = [BeautifulSoup(p["title"]["rendered"], "html.parser").get_text() for p in clean_posts[:20]]
+    existing_titles = [BeautifulSoup(p["title"]["rendered"], "html.parser").get_text() for p in clean_posts[:25]]
     existing_links = [
         {"title": BeautifulSoup(p["title"]["rendered"], "html.parser").get_text(), "url": p["link"]}
         for p in clean_posts[:10]
@@ -742,6 +790,9 @@ def maybe_publish_blog_post(site, posts, brand_context, forbidden_str, country, 
         if not is_spam_topic(c["name"], brand_context, forbidden_str)
     ]
 
+    kw_queue = history[site_key].get("target_keyword_queue", [])
+    queued_kw = kw_queue.pop(0) if kw_queue else ""
+
     gsc_queries = []
     try:
         gsc_queries = [q for q in get_gsc_queries(site, limit=25) if not is_spam_topic(q["query"], brand_context, forbidden_str)]
@@ -751,12 +802,13 @@ def maybe_publish_blog_post(site, posts, brand_context, forbidden_str, country, 
     winning_examples = history[site_key].get("winning_examples", [])
 
     prompt = f"""
-You are an expert Geo-Targeted SEO strategist & content writer for '{site["name"]}' ({site["wp_url"]}).
+You are an expert Geo-Targeted SEO strategist & content writer for '{site["name"]}' ({base}).
 
 PRIMARY BRAND IDENTITY & ADDRESS (Read carefully — ALL SEO & content MUST target this exact business & country):
 {brand_context}
 
 Target Country / Market: {country or 'Infer from the website address and domain'}
+Priority Target Keyword For Today's Blog (use this if provided): "{queued_kw}"
 Existing Clean Categories: {json.dumps(categories)}
 Existing Clean Post Titles (DO NOT duplicate): {json.dumps(existing_titles)}
 Top Clean Google Search Console Queries: {json.dumps(gsc_queries)}
@@ -764,12 +816,12 @@ Existing Posts for Internal Linking: {json.dumps(existing_links)}
 Winning Title Styles on This Site: {json.dumps(winning_examples)}
 
 Strict Country-Focused & On-Page SEO Rules:
-1. Pick ONE high-value, low-competition topic strictly aligned with the Brand Identity and specifically targeting Google searchers in {country or 'the website address country'}.
-2. Use local spelling, local currency, local examples, and country-specific terminology (e.g., if Australia, use Australian English, AUD, Australian regulations/context).
+1. Write today's blog strictly aligned with the Brand Identity and targeting Google searchers in {country or 'the website address country'}.
+2. Use local spelling, local currency, local examples, and country-specific terminology (e.g., if Australia, use Australian English, AUD, Australian context).
 3. NEVER write about forbidden or unrelated topics (like casino, gambling, betting, slots, crypto scams).
 4. Include the exact Focus Keyword in: the Blog Title, the URL Slug, the SEO Title, the Meta Description, the very first <p> paragraph, and at least one <h2> subheading.
 5. Do NOT use <h1> inside html_content (WordPress renders Title as H1). Use clean <h2>, <h3>, <p>, <ul><li>, and a helpful FAQ section at the bottom. Write 900-1200 words.
-6. Naturally include 2 internal <a href="..."> links to the existing clean posts listed above (if available).
+6. MUST include a natural link to the main website ({base}/) and its Contact/Booking page ({base}/contact/), PLUS up to 2 internal <a href="..."> links to existing clean posts listed above.
 7. Do NOT invent fake statistics or guarantees.
 
 Return STRICT JSON with keys:
@@ -779,8 +831,8 @@ Return STRICT JSON with keys:
 - "tags": array of 3 relevant SEO tag strings (first tag = focus_keyword)
 - "seo_title": Rank Math SEO title starting with focus keyword (max 58 chars)
 - "seo_description": persuasive meta description with focus keyword & CTA (135-155 chars)
-- "focus_keyword": primary 2-4 word keyword
-- "photo_search_query": 2-4 simple English words for searching a real stock photograph matching this post (e.g. "home mortgage advisor desk" or "student studying laptop")
+- "focus_keyword": primary 2-5 word keyword
+- "photo_search_query": 2-4 simple English words for searching a real stock photograph matching this post
 - "image_prompt": short English visual description for editorial illustration fallback (no text)
 - "html_content": full HTML article body
 """
@@ -821,6 +873,10 @@ Return complete corrected JSON with the exact same keys.
             else:
                 html_body = img_block + html_body
 
+        # Guarantee main website link inside every blog post
+        if base not in html_body:
+            html_body += f'\n<p>Need expert guidance? Visit <a href="{base}/">{site["name"]}</a> or <a href="{base}/contact/">get in touch with our team</a> today.</p>'
+
         tag_ids = get_or_create_tags(site, blog.get("tags", [focus_kw]))
 
         payload = {
@@ -849,6 +905,9 @@ Return complete corrected JSON with the exact same keys.
         if pub.status_code in (200, 201):
             created = pub.json()
             history[site_key]["last_blog_post_at"] = now.isoformat()
+            used_kws = history[site_key].setdefault("used_blog_keywords", [])
+            used_kws.append(focus_kw)
+            history[site_key]["used_blog_keywords"] = used_kws[-60:]
             actions.append({
                 "type": "blog_published",
                 "post_title": blog["title"],
@@ -931,13 +990,14 @@ def main():
 
     for site in SITES_CONFIG:
         site_actions = []
-        print(f"Running A-to-Z SEO Agent for: {site['name']}")
+        print(f"Running Daily A-to-Z SEO Agent for: {site['name']}")
         try:
             brand_context, forbidden_str, country = get_site_brand_context(site)
             posts = optimize_posts(site, brand_context, forbidden_str, country, history, site_actions)
             if posts is not None:
+                refresh_keyword_strategy_15d(site, posts, brand_context, forbidden_str, country, history, site_actions)
                 add_internal_links(site, posts, brand_context, forbidden_str, history, site_actions)
-                maybe_publish_blog_post(site, posts, brand_context, forbidden_str, country, history, site_actions)
+                publish_daily_blog_post(site, posts, brand_context, forbidden_str, country, history, site_actions)
                 optimize_missing_alt_texts(site, site_actions)
                 check_broken_links(site, site_actions)
                 inspect_recent_posts_indexing(site, posts, brand_context, forbidden_str, site_actions)
