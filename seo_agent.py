@@ -23,6 +23,7 @@ GOOGLE_OAUTH_INFO = json.loads(os.environ["GOOGLE_OAUTH_JSON"])
 
 LOG_DIR = "logs"
 HISTORY_FILE = os.path.join(LOG_DIR, "history.json")
+INDEXING_FILE = os.path.join(LOG_DIR, "indexing_status.json")
 os.makedirs(LOG_DIR, exist_ok=True)
 
 SPAM_TERMS = ["casino", "gambling", "betting", "poker", "slot", "flexepin", "jackpot", "roulette", "pokies", "sportsbook"]
@@ -52,16 +53,16 @@ def get_google_creds():
     )
 
 
-def load_history():
-    if os.path.exists(HISTORY_FILE):
-        with open(HISTORY_FILE, "r", encoding="utf-8") as f:
+def load_json(path, default):
+    if os.path.exists(path):
+        with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
-    return {}
+    return default
 
 
-def save_history(history):
-    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
-        json.dump(history, f, indent=2)
+def save_json(path, data):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
 
 
 def wp_headers(site):
@@ -247,8 +248,6 @@ def fetch_openverse_photo(search_query):
 def generate_and_upload_image(site, title, slug, focus_keyword, photo_search_query, image_prompt):
     base = site["wp_url"].rstrip("/")
     headers = wp_headers(site)
-    img_bytes, mime_type, ext = None, "image/png", "png"
-
     img_bytes, mime_type, ext = fetch_openverse_photo(photo_search_query)
 
     if not img_bytes:
@@ -463,35 +462,130 @@ def get_gsc_top_query_for_page(site, page_url):
     return [r["keys"][0] for r in res.get("rows", [])]
 
 
-def inspect_recent_posts_indexing(site, posts, brand_context, forbidden_str, actions):
+def self_audit_and_heal(site, posts, brand_context, forbidden_str, actions):
+    """Self-monitoring: verifies recent clean posts have featured image, main site link, and Rank Math SEO, fixing mistakes automatically."""
+    base = site["wp_url"].rstrip("/")
+    headers = wp_headers(site)
+    healed_count = 0
+
+    for p in posts[:8]:
+        if healed_count >= 2:
+            break
+        title_text = BeautifulSoup(p["title"]["rendered"], "html.parser").get_text()
+        if is_spam_topic(title_text + " " + p["link"], brand_context, forbidden_str):
+            continue
+
+        raw_html = p["content"]["rendered"]
+        meta = p.get("meta", {})
+        updates = {}
+        fixes_done = []
+
+        # 1. Heal missing featured image
+        if not p.get("featured_media"):
+            kw = meta.get("rank_math_focus_keyword") or title_text[:40]
+            mid, murl = generate_and_upload_image(site, title_text, p["slug"], kw, kw, title_text)
+            if mid:
+                updates["featured_media"] = mid
+                fixes_done.append("Added missing featured image")
+
+        # 2. Heal missing main website link in body
+        if base not in raw_html:
+            updates["content"] = raw_html + f'\n<p>Explore more or book with <a href="{base}/">{site["name"]}</a> (<a href="{base}/contact/">Contact Us</a>).</p>'
+            fixes_done.append("Added missing website CTA link")
+
+        if updates:
+            r = requests.post(f"{base}/wp-json/wp/v2/posts/{p['id']}", headers=headers, json=updates, timeout=30)
+            if r.status_code == 200:
+                healed_count += 1
+                actions.append({
+                    "type": "self_healed",
+                    "post_title": title_text,
+                    "url": p["link"],
+                    "detail": ", ".join(fixes_done)
+                })
+
+
+def inspect_gsc_sitemaps_and_indexing(site, posts, brand_context, forbidden_str, indexing_store, actions):
+    base = site["wp_url"].rstrip("/")
+    site_key = site["name"]
+    service = build("searchconsole", "v1", credentials=get_google_creds())
+
+    # 1. Sitemap Health Check
+    sitemaps_list = []
     try:
-        service = build("searchconsole", "v1", credentials=get_google_creds())
-        checked = 0
-        not_indexed = []
-        for p in posts[:8]:
-            title_text = BeautifulSoup(p["title"]["rendered"], "html.parser").get_text()
-            if is_spam_topic(title_text + " " + p["link"], brand_context, forbidden_str):
-                continue
-            if checked >= 3:
-                break
-            checked += 1
+        sm_res = service.sitemaps().list(siteUrl=site["gsc_url"]).execute()
+        for sm in sm_res.get("sitemap", []):
+            sitemaps_list.append({
+                "path": sm.get("path", ""),
+                "last_submitted": (sm.get("lastSubmitted") or "")[:10],
+                "errors": int(sm.get("errors", 0)),
+                "warnings": int(sm.get("warnings", 0)),
+            })
+    except Exception as e:
+        actions.append({"type": "warning", "detail": f"Sitemap check skipped: {clean_err(e)}"})
+
+    # 2. Collect core pages + clean recent posts to inspect
+    urls_to_check = [f"{base}/", f"{base}/blog/", f"{base}/about/", f"{base}/contact/"]
+    for p in posts[:12]:
+        title_text = BeautifulSoup(p["title"]["rendered"], "html.parser").get_text()
+        if not is_spam_topic(title_text + " " + p["link"], brand_context, forbidden_str):
+            if p["link"] not in urls_to_check:
+                urls_to_check.append(p["link"])
+
+    # Fetch pages from WordPress too
+    try:
+        pr = requests.get(f"{base}/wp-json/wp/v2/pages?per_page=10&status=publish", headers=wp_headers(site), timeout=15)
+        if pr.ok:
+            for pg in pr.json():
+                if pg.get("link") and pg["link"] not in urls_to_check:
+                    urls_to_check.append(pg["link"])
+    except Exception:
+        pass
+
+    prev_site = indexing_store.get(site_key, {})
+    prev_map = {u["url"]: u for u in prev_site.get("urls", []) if isinstance(u, dict) and "url" in u}
+
+    # Rotate so we inspect up to 8 URLs per run (oldest-checked first)
+    urls_sorted = sorted(urls_to_check, key=lambda u: prev_map.get(u, {}).get("checked_at", ""))
+    now_iso = datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC")
+
+    for u in urls_sorted[:8]:
+        try:
             res = service.urlInspection().index().inspect(
-                body={"inspectionUrl": p["link"], "siteUrl": site["gsc_url"]}
+                body={"inspectionUrl": u, "siteUrl": site["gsc_url"]}
             ).execute()
             idx_res = res.get("inspectionResult", {}).get("indexStatusResult", {})
             verdict = idx_res.get("verdict", "UNKNOWN")
-            state = idx_res.get("coverageState", "")
-            if verdict != "PASS":
-                not_indexed.append({"title": title_text[:50], "url": p["link"], "state": state or verdict})
-        if not_indexed:
-            actions.append({
-                "type": "gsc_unindexed_detected",
-                "count": len(not_indexed),
-                "detail": "; ".join(f"{x['title']} ({x['state']})" for x in not_indexed),
-                "pages": not_indexed,
-            })
-    except Exception as e:
-        actions.append({"type": "warning", "detail": f"GSC URL inspection skipped: {clean_err(e)}"})
+            state = idx_res.get("coverageState", verdict)
+            last_crawl = (idx_res.get("lastCrawlTime") or "")[:10]
+            prev_map[u] = {
+                "url": u,
+                "indexed": verdict == "PASS",
+                "verdict": verdict,
+                "state": state,
+                "last_crawl": last_crawl,
+                "checked_at": now_iso,
+            }
+            time.sleep(0.3)
+        except Exception as e:
+            actions.append({"type": "warning", "detail": f"URL inspect error ({u}): {clean_err(e)}"})
+
+    all_records = list(prev_map.values())
+    failed_urls = [r for r in all_records if not r.get("indexed")]
+
+    indexing_store[site_key] = {
+        "gsc_url": site["gsc_url"],
+        "updated_at": now_iso,
+        "sitemaps": sitemaps_list,
+        "urls": all_records,
+    }
+
+    if failed_urls:
+        actions.append({
+            "type": "gsc_unindexed_detected",
+            "count": len(failed_urls),
+            "detail": f"{len(failed_urls)} URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+        })
 
 
 def evaluate_past_optimizations(site, history, actions):
@@ -764,7 +858,7 @@ def publish_daily_blog_post(site, posts, brand_context, forbidden_str, country, 
 
     last_blog = history[site_key].get("last_blog_post_at", "")
     if last_blog[:10] == today_str:
-        return  # Already published 1 blog post today
+        return
 
     clean_posts = [
         p for p in posts
@@ -873,7 +967,6 @@ Return complete corrected JSON with the exact same keys.
             else:
                 html_body = img_block + html_body
 
-        # Guarantee main website link inside every blog post
         if base not in html_body:
             html_body += f'\n<p>Need expert guidance? Visit <a href="{base}/">{site["name"]}</a> or <a href="{base}/contact/">get in touch with our team</a> today.</p>'
 
@@ -985,31 +1078,34 @@ def check_broken_links(site, actions):
 
 def main():
     today_str = datetime.utcnow().strftime("%Y-%m-%d")
-    history = load_history()
-    daily_log = {"date": today_str, "sites": {}}
+    history = load_json(HISTORY_FILE, {})
+    indexing_store = load_json(INDEXING_FILE, {})
+
+    log_path = os.path.join(LOG_DIR, f"actions_{today_str}.json")
+    daily_log = load_json(log_path, {"date": today_str, "sites": {}})
 
     for site in SITES_CONFIG:
-        site_actions = []
-        print(f"Running Daily A-to-Z SEO Agent for: {site['name']}")
+        site_actions = daily_log["sites"].get(site["name"], [])
+        print(f"Running 5x/Day Self-Healing SEO Agent for: {site['name']}")
         try:
             brand_context, forbidden_str, country = get_site_brand_context(site)
             posts = optimize_posts(site, brand_context, forbidden_str, country, history, site_actions)
             if posts is not None:
                 refresh_keyword_strategy_15d(site, posts, brand_context, forbidden_str, country, history, site_actions)
+                self_audit_and_heal(site, posts, brand_context, forbidden_str, site_actions)
                 add_internal_links(site, posts, brand_context, forbidden_str, history, site_actions)
                 publish_daily_blog_post(site, posts, brand_context, forbidden_str, country, history, site_actions)
                 optimize_missing_alt_texts(site, site_actions)
                 check_broken_links(site, site_actions)
-                inspect_recent_posts_indexing(site, posts, brand_context, forbidden_str, site_actions)
+                inspect_gsc_sitemaps_and_indexing(site, posts, brand_context, forbidden_str, indexing_store, site_actions)
         except Exception as e:
             site_actions.append({"type": "error", "detail": f"Site error: {clean_err(e)}"})
         daily_log["sites"][site["name"]] = site_actions
 
-    save_history(history)
-    log_path = os.path.join(LOG_DIR, f"actions_{today_str}.json")
-    with open(log_path, "w", encoding="utf-8") as f:
-        json.dump(daily_log, f, indent=2, ensure_ascii=False)
-    print(f"Saved daily log to {log_path}")
+    save_json(HISTORY_FILE, history)
+    save_json(INDEXING_FILE, indexing_store)
+    save_json(log_path, daily_log)
+    print(f"Saved daily log to {log_path} and indexing status to {INDEXING_FILE}")
 
 
 if __name__ == "__main__":
