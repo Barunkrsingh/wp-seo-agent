@@ -1,0 +1,254 @@
+{
+  "Prime Mentor": {
+    "gsc_url": "sc-domain:primementor.com.au",
+    "updated_at": "2026-12-23 10:19 UTC",
+    "sitemaps": [
+      {
+        "path": "https://primementor.com.au/sitemap25.xml",
+        "last_submitted": "2026-12-08",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://primementor.com.au/author-sitemap.xml",
+        "last_submitted": "2026-09-11",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://primementor.com.au/category-sitemap.xml",
+        "last_submitted": "2026-09-11",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://primementor.com.au/page-sitemap.xml",
+        "last_submitted": "2026-09-11",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://primementor.com.au/post-sitemap.xml",
+        "last_submitted": "2026-09-11",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://primementor.com.au/sitemap_index.xml",
+        "last_submitted": "2026-09-11",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://primementor.com.au/?feed=xmlsitemap98",
+        "last_submitted": "2026-08-05",
+        "errors": 1,
+        "warnings": 0
+      },
+      {
+        "path": "https://primementor.com.au/wp-sitemap-posts-post-1.xml",
+        "last_submitted": "2026-06-02",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://primementor.com.au/wp-sitemap.xml",
+        "last_submitted": "2026-06-02",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://primementor.com.au/wp-sitemap-users-1.xml",
+        "last_submitted": "2026-06-02",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://primementor.com.au/wp-sitemap-taxonomies-category-1.xml",
+        "last_submitted": "2026-06-02",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://primementor.com.au/wp-sitemap-posts-page-1.xml",
+        "last_submitted": "2026-06-02",
+        "errors": 0,
+        "warnings": 0
+      }
+    ],
+    "urls": [
+      {
+        "url": "https://primementor.com.au/",
+        "indexed": true,
+        "verdict": "PASS",
+        "state": "Submitted and indexed",
+        "last_crawl": "2026-12-23",
+        "checked_at": "2026-12-23 10:19 UTC"
+      },
+      {
+        "url": "https://primementor.com.au/blog/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "Crawled - currently not indexed",
+        "last_crawl": "2026-12-23",
+        "checked_at": "2026-12-23 10:19 UTC"
+      },
+      {
+        "url": "https://primementor.com.au/about/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "URL is unknown to Google",
+        "last_crawl": "",
+        "checked_at": "2026-12-23 10:19 UTC"
+      },
+      {
+        "url": "https://primementor.com.au/contact/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "URL is unknown to Google",
+        "last_crawl": "",
+        "checked_at": "2026-12-23 10:19 UTC"
+      },
+      {
+        "url": "https://primementor.com.au/vce-biology-tutoring-exam-technique/",
+        "indexed": true,
+        "verdict": "PASS",
+        "state": "Submitted and indexed",
+        "last_crawl": "2026-12-13",
+        "checked_at": "2026-12-23 10:19 UTC"
+      },
+      {
+        "url": "https://primementor.com.au/science-tutoring-support/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "Discovered - currently not indexed",
+        "last_crawl": "",
+        "checked_at": "2026-12-23 10:19 UTC"
+      },
+      {
+        "url": "https://primementor.com.au/tutoring-and-academic-mentoring-in-baulkham-hills/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "Crawled - currently not indexed",
+        "last_crawl": "2026-10-08",
+        "checked_at": "2026-12-23 10:19 UTC"
+      },
+      {
+        "url": "https://primementor.com.au/tutoring-and-academic-mentoring-in-strathfield/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "Crawled - currently not indexed",
+        "last_crawl": "2026-08-24",
+        "checked_at": "2026-12-23 10:19 UTC"
+      }
+    ]
+  },
+  "JKR Finance": {
+    "gsc_url": "https://jkrfinance.com/",
+    "updated_at": "2026-12-23 10:20 UTC",
+    "sitemaps": [
+      {
+        "path": "https://jkrfinance.com/sitemap_index.xml",
+        "last_submitted": "2026-06-22",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://jkrfinance.com/author-sitemap.xml",
+        "last_submitted": "2026-06-22",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://jkrfinance.com/post_tag-sitemap.xml",
+        "last_submitted": "2026-06-22",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://jkrfinance.com/category-sitemap.xml",
+        "last_submitted": "2026-06-22",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://jkrfinance.com/page-sitemap.xml",
+        "last_submitted": "2026-06-22",
+        "errors": 0,
+        "warnings": 0
+      },
+      {
+        "path": "https://jkrfinance.com/post-sitemap.xml",
+        "last_submitted": "2026-06-22",
+        "errors": 0,
+        "warnings": 0
+      }
+    ],
+    "urls": [
+      {
+        "url": "https://jkrfinance.com/",
+        "indexed": true,
+        "verdict": "PASS",
+        "state": "Submitted and indexed",
+        "last_crawl": "2026-12-22",
+        "checked_at": "2026-12-23 10:20 UTC"
+      },
+      {
+        "url": "https://jkrfinance.com/blog/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "URL is unknown to Google",
+        "last_crawl": "",
+        "checked_at": "2026-12-23 10:20 UTC"
+      },
+      {
+        "url": "https://jkrfinance.com/about/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "URL is unknown to Google",
+        "last_crawl": "",
+        "checked_at": "2026-12-23 10:20 UTC"
+      },
+      {
+        "url": "https://jkrfinance.com/contact/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "URL is unknown to Google",
+        "last_crawl": "",
+        "checked_at": "2026-12-23 10:20 UTC"
+      },
+      {
+        "url": "https://jkrfinance.com/personal-loans-cranbourne-fast-flexible-funding/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "URL is unknown to Google",
+        "last_crawl": "",
+        "checked_at": "2026-12-23 10:20 UTC"
+      },
+      {
+        "url": "https://jkrfinance.com/car-finance-broker-victoria-better-rates-no-bank-runaround/",
+        "indexed": true,
+        "verdict": "PASS",
+        "state": "Submitted and indexed",
+        "last_crawl": "2026-12-09",
+        "checked_at": "2026-12-23 10:20 UTC"
+      },
+      {
+        "url": "https://jkrfinance.com/commercial-finance-solutions-built-around-your-business/",
+        "indexed": true,
+        "verdict": "PASS",
+        "state": "Submitted and indexed",
+        "last_crawl": "2026-11-24",
+        "checked_at": "2026-12-23 10:20 UTC"
+      },
+      {
+        "url": "https://jkrfinance.com/machinery-loan-broker-cranbourne-finance-that-keeps-your-business-moving/",
+        "indexed": true,
+        "verdict": "PASS",
+        "state": "Submitted and indexed",
+        "last_crawl": "2026-09-09",
+        "checked_at": "2026-12-23 10:20 UTC"
+      }
+    ]
+  }
+}

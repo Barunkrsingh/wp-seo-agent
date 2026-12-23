@@ -1,0 +1,64 @@
+{
+  "date": "2026-12-23",
+  "sites": {
+    "Prime Mentor": [
+      {
+        "type": "keyword_strategy_refreshed",
+        "detail": "Kept 15 ranking keywords & queued 30 new Australia keywords"
+      },
+      {
+        "type": "self_healed",
+        "post_title": "Why VCE Biology Trips Up Even the Strongest Students",
+        "url": "https://primementor.com.au/vce-biology-tutoring-exam-technique/",
+        "detail": "Added missing featured image"
+      },
+      {
+        "type": "self_healed",
+        "post_title": "Struggling With Science? Here’s How the Right Support Turns Things Around",
+        "url": "https://primementor.com.au/science-tutoring-support/",
+        "detail": "Added missing featured image"
+      },
+      {
+        "type": "warning",
+        "detail": "Auto blog generation failed: Gemini HTTP 404 (gemini-2.5-flash): {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the "
+      },
+      {
+        "type": "broken_links_found",
+        "count": 1,
+        "links": [
+          {
+            "post": "https://primementor.com.au/science-tutoring-support/",
+            "broken_url": "https://primementor.com.au/the-benefits-of-hosting-payment-services-in-house-vs-outsourcing/",
+            "status": 404
+          }
+        ]
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 6,
+        "detail": "6 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ],
+    "JKR Finance": [
+      {
+        "type": "keyword_strategy_refreshed",
+        "detail": "Kept 15 ranking keywords & queued 30 new Australia keywords"
+      },
+      {
+        "type": "self_healed",
+        "post_title": "Commercial Finance Solutions Built Around Your Business",
+        "url": "https://jkrfinance.com/commercial-finance-solutions-built-around-your-business/",
+        "detail": "Added missing featured image"
+      },
+      {
+        "type": "warning",
+        "detail": "Auto blog generation failed: Gemini HTTP 404 (gemini-2.5-flash): {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the "
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 4,
+        "detail": "4 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ]
+  }
+}
