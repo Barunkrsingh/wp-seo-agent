@@ -19,10 +19,6 @@
         "detail": "Added missing featured image"
       },
       {
-        "type": "warning",
-        "detail": "Auto blog generation failed: Gemini HTTP 404 (gemini-2.5-flash): {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the "
-      },
-      {
         "type": "broken_links_found",
         "count": 1,
         "links": [
@@ -32,11 +28,6 @@
             "status": 404
           }
         ]
-      },
-      {
-        "type": "gsc_unindexed_detected",
-        "count": 6,
-        "detail": "6 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
       },
       {
         "type": "blog_published",
@@ -57,9 +48,15 @@
         ]
       },
       {
-        "type": "gsc_unindexed_detected",
-        "count": 11,
-        "detail": "11 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+        "type": "broken_links_found",
+        "count": 1,
+        "links": [
+          {
+            "post": "https://primementor.com.au/science-tutoring-support/",
+            "broken_url": "https://primementor.com.au/the-benefits-of-hosting-payment-services-in-house-vs-outsourcing/",
+            "status": 404
+          }
+        ]
       },
       {
         "type": "broken_links_found",
@@ -90,15 +87,6 @@
         "detail": "Added missing featured image"
       },
       {
-        "type": "warning",
-        "detail": "Auto blog generation failed: Gemini HTTP 404 (gemini-2.5-flash): {\n  \"error\": {\n    \"code\": 404,\n    \"message\": \"This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the "
-      },
-      {
-        "type": "gsc_unindexed_detected",
-        "count": 4,
-        "detail": "4 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
-      },
-      {
         "type": "blog_published",
         "post_title": "Equipment Finance Broker 3977 Australia: Powering Local Growth",
         "url": "https://jkrfinance.com/equipment-finance-broker-3977-australia/",
@@ -107,13 +95,8 @@
       },
       {
         "type": "gsc_unindexed_detected",
-        "count": 5,
-        "detail": "5 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
-      },
-      {
-        "type": "gsc_unindexed_detected",
-        "count": 9,
-        "detail": "9 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+        "count": 10,
+        "detail": "10 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
       }
     ]
   }
