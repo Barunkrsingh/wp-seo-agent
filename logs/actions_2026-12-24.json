@@ -32,6 +32,17 @@
         ]
       },
       {
+        "type": "broken_links_found",
+        "count": 1,
+        "links": [
+          {
+            "post": "https://primementor.com.au/science-tutoring-support/",
+            "broken_url": "https://primementor.com.au/the-benefits-of-hosting-payment-services-in-house-vs-outsourcing/",
+            "status": 404
+          }
+        ]
+      },
+      {
         "type": "gsc_unindexed_detected",
         "count": 10,
         "detail": "10 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
