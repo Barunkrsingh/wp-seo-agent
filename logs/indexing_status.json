@@ -1,7 +1,7 @@
 {
   "Prime Mentor": {
     "gsc_url": "sc-domain:primementor.com.au",
-    "updated_at": "2026-12-24 07:05 UTC",
+    "updated_at": "2026-12-24 17:03 UTC",
     "sitemaps": [
       {
         "path": "https://primementor.com.au/sitemap25.xml",
@@ -83,7 +83,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-23",
-        "checked_at": "2026-12-23 20:28 UTC"
+        "checked_at": "2026-12-24 17:03 UTC"
       },
       {
         "url": "https://primementor.com.au/blog/",
@@ -147,7 +147,7 @@
         "verdict": "NEUTRAL",
         "state": "Crawled - currently not indexed",
         "last_crawl": "2026-08-24",
-        "checked_at": "2026-12-23 20:28 UTC"
+        "checked_at": "2026-12-24 17:03 UTC"
       },
       {
         "url": "https://primementor.com.au/tutoring-and-academic-mentoring-in-chatswood/",
@@ -155,7 +155,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-23",
-        "checked_at": "2026-12-23 20:28 UTC"
+        "checked_at": "2026-12-24 17:03 UTC"
       },
       {
         "url": "https://primementor.com.au/tutoring-and-academic-mentoring-in-sydney/",
@@ -163,7 +163,7 @@
         "verdict": "NEUTRAL",
         "state": "Crawled - currently not indexed",
         "last_crawl": "2026-08-23",
-        "checked_at": "2026-12-23 20:28 UTC"
+        "checked_at": "2026-12-24 17:03 UTC"
       },
       {
         "url": "https://primementor.com.au/tutoring-and-academic-mentoring-in-castle-hill/",
@@ -171,7 +171,7 @@
         "verdict": "NEUTRAL",
         "state": "Crawled - currently not indexed",
         "last_crawl": "2026-08-23",
-        "checked_at": "2026-12-23 20:28 UTC"
+        "checked_at": "2026-12-24 17:03 UTC"
       },
       {
         "url": "https://primementor.com.au/utoring-academic-mentoring-kew/",
@@ -179,7 +179,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-04",
-        "checked_at": "2026-12-23 20:28 UTC"
+        "checked_at": "2026-12-24 17:03 UTC"
       },
       {
         "url": "https://primementor.com.au/tutoring-academic-mentoring-box-hill/",
@@ -187,7 +187,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-23",
-        "checked_at": "2026-12-23 20:28 UTC"
+        "checked_at": "2026-12-24 17:03 UTC"
       },
       {
         "url": "https://primementor.com.au/tutoring-academic-mentoring-balwyn/",
@@ -204,12 +204,20 @@
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-23",
         "checked_at": "2026-12-24 07:05 UTC"
+      },
+      {
+        "url": "https://primementor.com.au/educational-coaching-baulkham-hills/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "URL is unknown to Google",
+        "last_crawl": "",
+        "checked_at": "2026-12-24 17:03 UTC"
       }
     ]
   },
   "JKR Finance": {
     "gsc_url": "https://jkrfinance.com/",
-    "updated_at": "2026-12-24 07:07 UTC",
+    "updated_at": "2026-12-24 17:05 UTC",
     "sitemaps": [
       {
         "path": "https://jkrfinance.com/sitemap_index.xml",
@@ -311,7 +319,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-09-09",
-        "checked_at": "2026-12-23 11:32 UTC"
+        "checked_at": "2026-12-24 17:05 UTC"
       },
       {
         "url": "https://jkrfinance.com/truck-loan-broker-victoria-get-your-business-moving-with-the-right-loan/",
@@ -319,7 +327,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-09-11",
-        "checked_at": "2026-12-23 11:32 UTC"
+        "checked_at": "2026-12-24 17:05 UTC"
       },
       {
         "url": "https://jkrfinance.com/investment-property-finance-home-loans-in-cranbourne/",
@@ -327,7 +335,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-09-29",
-        "checked_at": "2026-12-23 11:32 UTC"
+        "checked_at": "2026-12-24 17:05 UTC"
       },
       {
         "url": "https://jkrfinance.com/heavy-machinery-financing-victoria/",
@@ -335,7 +343,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-08-27",
-        "checked_at": "2026-12-23 11:32 UTC"
+        "checked_at": "2026-12-24 17:05 UTC"
       },
       {
         "url": "https://jkrfinance.com/first-home-buyer-broker-victoria/",
@@ -343,7 +351,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-08-23",
-        "checked_at": "2026-12-23 11:32 UTC"
+        "checked_at": "2026-12-24 17:05 UTC"
       },
       {
         "url": "https://jkrfinance.com/single-parent-car-loans-what-banks-dont-tell-you/",
@@ -351,7 +359,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-12",
-        "checked_at": "2026-12-23 11:32 UTC"
+        "checked_at": "2026-12-24 17:05 UTC"
       },
       {
         "url": "https://jkrfinance.com/truck-finance-brokers-help-after-rejections/",
@@ -445,9 +453,17 @@
         "url": "https://jkrfinance.com/cart/",
         "indexed": false,
         "verdict": "NEUTRAL",
-        "state": "Discovered - currently not indexed",
+        "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-23 10:43 UTC"
+        "checked_at": "2026-12-24 17:05 UTC"
+      },
+      {
+        "url": "https://jkrfinance.com/business-loan-requirements-victoria-2026/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "URL is unknown to Google",
+        "last_crawl": "",
+        "checked_at": "2026-12-24 17:05 UTC"
       }
     ]
   }
