@@ -425,6 +425,67 @@ def delete_wp_post(site, post_id, permanent=False):
     return False, f"HTTP {r.status_code}: {r.text[:150]}"
 
 
+def build_blog_tracker_rows(all_logs_by_date, sites_list):
+    per_site = {s["name"]: [] for s in sites_list}
+    combined = []
+
+    for date_str, log_data in all_logs_by_date:
+        sites_dict = log_data.get("sites", {})
+        for s in sites_list:
+            sname = s["name"]
+            acts = sites_dict.get(sname, [])
+            blogs = [a for a in acts if a.get("type") == "blog_published"]
+            blog_errs = [
+                a.get("detail", "")
+                for a in acts
+                if a.get("type") in ("warning", "error")
+                and any(k in a.get("detail", "").lower() for k in ("blog", "failed fetching posts", "site error"))
+            ]
+
+            if blogs:
+                for b in blogs:
+                    row = {
+                        "Date": date_str,
+                        "Website": sname,
+                        "Status": "✅ PASS",
+                        "Blog Title": b.get("post_title", "-"),
+                        "Blog Link": b.get("url") or "",
+                        "Focus Keyword": b.get("focus_keyword", "-"),
+                        "Image": "🖼️ Yes" if b.get("has_image") else "No",
+                        "Reason / Notes": "Published successfully",
+                    }
+                    per_site.setdefault(sname, []).append(row)
+                    combined.append(row)
+            elif blog_errs:
+                row = {
+                    "Date": date_str,
+                    "Website": sname,
+                    "Status": "❌ FAILED",
+                    "Blog Title": "-",
+                    "Blog Link": "",
+                    "Focus Keyword": "-",
+                    "Image": "-",
+                    "Reason / Notes": blog_errs[-1][:140],
+                }
+                per_site.setdefault(sname, []).append(row)
+                combined.append(row)
+            else:
+                row = {
+                    "Date": date_str,
+                    "Website": sname,
+                    "Status": "⏭️ SKIPPED",
+                    "Blog Title": "-",
+                    "Blog Link": "",
+                    "Focus Keyword": "-",
+                    "Image": "-",
+                    "Reason / Notes": "No blog published on this day",
+                }
+                per_site.setdefault(sname, []).append(row)
+                combined.append(row)
+
+    return per_site, combined
+
+
 def flatten_log_rows(log_data):
     date_str = log_data.get("date", "")
     rows = []
@@ -661,7 +722,7 @@ with st.sidebar:
             st.error(f"Trigger failed: HTTP {r.status_code}")
 
     st.divider()
-    st.caption(f"Schedule: **5x Daily Auto-SEO**")
+    st.caption("Schedule: **5x Daily Auto-SEO**")
     st.caption(f"Active Sites: **{len(sites)}**")
     if st.button("🔒 Sign Out", use_container_width=True):
         st.session_state["authenticated"] = False
@@ -966,7 +1027,7 @@ elif page == "🔎 Indexing & Sitemaps":
                     st.warning("No sitemaps listed in GSC yet. Submit `sitemap_index.xml` inside Google Search Console > Sitemaps.")
 
                 if failed:
-                    st.error(f"🚨 **{len(failed)} URL(s) Need Manual Request Indexing in GSC** — Hover/Click the **📋 Copy** icon on the right of any URL, then click **Open GSC ↗** and paste it in the top search bar!")
+                    st.error(f"🚨 **{len(failed)} URL(s) Need Manual Request Indexing in GSC** — Click the **📋 Copy** icon on any URL, then click **Open GSC ↗** and paste it in the top search bar!")
                     for u in failed:
                         col_u, col_st, col_btn = st.columns([3.2, 1.6, 1.1])
                         with col_u:
@@ -1151,13 +1212,13 @@ elif page == "🔍 Brand & Content Scanner":
                 )
 
 # =========================================================
-# PAGE 5: AI ACTIVITY FEED
+# PAGE 5: AI ACTIVITY FEED & DAILY BLOG TRACKER
 # =========================================================
 elif page == "📋 AI Activity Feed":
     st.markdown(
         "<div class='saas-header'>"
-        "<div class='saas-header-title'>Autonomous AI SEO Activity Feed</div>"
-        "<div class='saas-header-sub'>Inspect each day's actions, self-healing fixes, and export clean Excel (.xlsx) reports in one click</div>"
+        "<div class='saas-header-title'>Daily Blog Tracker & AI Activity Feed</div>"
+        "<div class='saas-header-sub'>Track daily blog post Pass/Failed status with links per website and export Excel (.xlsx) in one click</div>"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -1169,19 +1230,75 @@ elif page == "📋 AI Activity Feed":
             reverse=True,
         )
         if files:
+            all_logs_by_date = []
+            for fname in files[:30]:
+                r_txt, _ = gh_get_file(f"logs/{fname}")
+                if r_txt:
+                    dt_str = fname.replace("actions_", "").replace(".json", "")
+                    all_logs_by_date.append((dt_str, json.loads(r_txt)))
+
+            # --- SECTION A: DAILY BLOG POST TRACKER (PER WEBSITE) ---
+            st.subheader("📅 Daily Blog Post Tracker (Per Website)")
+            per_site_tracker, combined_tracker = build_blog_tracker_rows(all_logs_by_date, sites)
+
+            comb_bytes, comb_ext, comb_mime = make_excel_or_csv(combined_tracker)
+            st.download_button(
+                label=f"📊 Download Combined Daily Blog Tracker ({comb_ext.upper()})",
+                data=comb_bytes,
+                file_name=f"daily_blog_tracker_all_sites.{comb_ext}",
+                mime=comb_mime,
+                type="primary",
+            )
+
+            for s in sites:
+                sname = s["name"]
+                s_rows = per_site_tracker.get(sname, [])
+                pass_cnt = sum(1 for r in s_rows if "PASS" in r["Status"])
+                fail_cnt = sum(1 for r in s_rows if "FAILED" in r["Status"])
+
+                with st.container(border=True):
+                    c_h, c_dl = st.columns([3, 1.3])
+                    with c_h:
+                        st.markdown(f"#### 🌐 {sname} (`{s['wp_url']}`)")
+                        st.caption(f"✅ Published Days: **{pass_cnt}** &nbsp;|&nbsp; ❌ Failed Days: **{fail_cnt}** &nbsp;|&nbsp; Tracked Days: **{len(s_rows)}**")
+                    with c_dl:
+                        sb, se, sm = make_excel_or_csv(s_rows)
+                        st.download_button(
+                            label=f"📥 Download {sname} ({se.upper()})",
+                            data=sb,
+                            file_name=f"blog_tracker_{sname.lower().replace(' ', '_')}.{se}",
+                            mime=sm,
+                            use_container_width=True,
+                            key=f"dl_blog_{sname}",
+                        )
+
+                    if s_rows:
+                        st.dataframe(
+                            s_rows,
+                            use_container_width=True,
+                            hide_index=True,
+                            column_config={
+                                "Blog Link": st.column_config.LinkColumn("Blog Link", display_text="Open Post ↗"),
+                            },
+                        )
+
+            st.divider()
+
+            # --- SECTION B: FULL DAILY EXECUTION LOGS ---
+            st.subheader("🛠️ Detailed SEO Execution Logs")
             c_date, c_dl1, c_dl2 = st.columns([2, 1.2, 1.2])
             with c_date:
                 selected_file = st.selectbox("Select Execution Date", files)
 
-            raw_log, _ = gh_get_file(f"logs/{selected_file}")
-            log_data = json.loads(raw_log) if raw_log else {}
+            sel_date = selected_file.replace("actions_", "").replace(".json", "")
+            log_data = next((d for dt, d in all_logs_by_date if dt == sel_date), {})
             day_rows = flatten_log_rows(log_data)
             day_bytes, ext, mime = make_excel_or_csv(day_rows)
 
             with c_dl1:
                 st.write("")
                 st.download_button(
-                    label=f"📥 Download Day ({ext.upper()})",
+                    label=f"📥 Download Day Log ({ext.upper()})",
                     data=day_bytes,
                     file_name=f"seo_daily_{log_data.get('date', 'report')}.{ext}",
                     mime=mime,
@@ -1191,17 +1308,14 @@ elif page == "📋 AI Activity Feed":
             with c_dl2:
                 st.write("")
                 all_rows = []
-                for fname in files[:30]:
-                    r_txt, _ = gh_get_file(f"logs/{fname}")
-                    if r_txt:
-                        all_rows.extend(flatten_log_rows(json.loads(r_txt)))
+                for _, d in all_logs_by_date:
+                    all_rows.extend(flatten_log_rows(d))
                 all_bytes, all_ext, all_mime = make_excel_or_csv(all_rows)
                 st.download_button(
-                    label=f"📊 Download All Days ({all_ext.upper()})",
+                    label=f"📊 Download All Logs ({all_ext.upper()})",
                     data=all_bytes,
                     file_name=f"seo_all_days_history.{all_ext}",
                     mime=all_mime,
-                    type="primary",
                     use_container_width=True,
                 )
 
