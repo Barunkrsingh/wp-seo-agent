@@ -32,9 +32,8 @@
         ]
       },
       {
-        "type": "gsc_unindexed_detected",
-        "count": 11,
-        "detail": "11 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+        "type": "error",
+        "detail": "Site error: HTTPSConnectionPool(host='primementor.com.au', port=443): Max retries exceeded with url: /wp-json/wp/v2/posts?per_page=25&status=publish (Caused by ConnectTimeoutError(<HTTPSConnection(host='primementor.com.au', port=443) at 0x7fb075041a90>, 'Connection to primementor.com.au timed out. (connect timeout=25)'))"
       }
     ],
     "JKR Finance": [
@@ -46,9 +45,8 @@
         "has_image": true
       },
       {
-        "type": "gsc_unindexed_detected",
-        "count": 11,
-        "detail": "11 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+        "type": "error",
+        "detail": "Site error: HTTPSConnectionPool(host='jkrfinance.com', port=443): Max retries exceeded with url: /wp-json/wp/v2/posts?per_page=25&status=publish (Caused by ConnectTimeoutError(<HTTPSConnection(host='jkrfinance.com', port=443) at 0x7fb074e26050>, 'Connection to jkrfinance.com timed out. (connect timeout=25)'))"
       }
     ]
   }
