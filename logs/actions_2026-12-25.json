@@ -3,14 +3,41 @@
   "sites": {
     "Prime Mentor": [
       {
-        "type": "error",
-        "detail": "Site error: HTTPSConnectionPool(host='primementor.com.au', port=443): Max retries exceeded with url: /wp-json/wp/v2/posts?per_page=25&status=publish (Caused by ConnectTimeoutError(<HTTPSConnection(host='primementor.com.au', port=443) at 0x7f6acd019f50>, 'Connection to primementor.com.au timed out. (connect timeout=25)'))"
+        "type": "blog_published",
+        "post_title": "Selective School Preparation Tutoring Epping: Your Guide",
+        "url": "https://primementor.com.au/selective-school-preparation-tutoring-epping/",
+        "focus_keyword": "selective school preparation tutoring epping",
+        "has_image": true
+      },
+      {
+        "type": "broken_links_found",
+        "count": 1,
+        "links": [
+          {
+            "post": "https://primementor.com.au/science-tutoring-support/",
+            "broken_url": "https://primementor.com.au/the-benefits-of-hosting-payment-services-in-house-vs-outsourcing/",
+            "status": 404
+          }
+        ]
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 10,
+        "detail": "10 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
       }
     ],
     "JKR Finance": [
       {
-        "type": "error",
-        "detail": "Site error: HTTPSConnectionPool(host='jkrfinance.com', port=443): Max retries exceeded with url: /wp-json/wp/v2/posts?per_page=25&status=publish (Caused by ConnectTimeoutError(<HTTPSConnection(host='jkrfinance.com', port=443) at 0x7f6acd030110>, 'Connection to jkrfinance.com timed out. (connect timeout=25)'))"
+        "type": "blog_published",
+        "post_title": "How to Choose a Commercial Loan Broker Australia",
+        "url": "https://jkrfinance.com/how-to-choose-a-commercial-loan-broker-australia/",
+        "focus_keyword": "how to choose a commercial loan broker australia",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 10,
+        "detail": "10 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
       }
     ]
   }
