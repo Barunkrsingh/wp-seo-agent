@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-25",
+  "sites": {
+    "Prime Mentor": [
+      {
+        "type": "error",
+        "detail": "Site error: HTTPSConnectionPool(host='primementor.com.au', port=443): Max retries exceeded with url: /wp-json/wp/v2/posts?per_page=25&status=publish (Caused by ConnectTimeoutError(<HTTPSConnection(host='primementor.com.au', port=443) at 0x7f6acd019f50>, 'Connection to primementor.com.au timed out. (connect timeout=25)'))"
+      }
+    ],
+    "JKR Finance": [
+      {
+        "type": "error",
+        "detail": "Site error: HTTPSConnectionPool(host='jkrfinance.com', port=443): Max retries exceeded with url: /wp-json/wp/v2/posts?per_page=25&status=publish (Caused by ConnectTimeoutError(<HTTPSConnection(host='jkrfinance.com', port=443) at 0x7f6acd030110>, 'Connection to jkrfinance.com timed out. (connect timeout=25)'))"
+      }
+    ]
+  }
+}
