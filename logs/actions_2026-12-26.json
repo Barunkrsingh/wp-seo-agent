@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-26",
+  "sites": {
+    "Prime Mentor": [
+      {
+        "type": "blog_published",
+        "post_title": "Mastering Study Skills and Organization Coaching Chatswood",
+        "url": "https://primementor.com.au/study-skills-and-organization-coaching-chatswood/",
+        "focus_keyword": "study skills and organization coaching chatswood",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 11,
+        "detail": "11 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ],
+    "JKR Finance": [
+      {
+        "type": "blog_published",
+        "post_title": "Machinery Finance Options for Small Business VIC: Secure Equipment Without Depleting Cash Flow",
+        "url": "https://jkrfinance.com/machinery-finance-options-for-small-business-vic/",
+        "focus_keyword": "machinery finance options for small business vic",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 11,
+        "detail": "11 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ]
+  }
+}
