@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-27",
+  "sites": {
+    "Prime Mentor": [
+      {
+        "type": "blog_published",
+        "post_title": "Academic Pressure Management for Students Strathfield",
+        "url": "https://primementor.com.au/academic-pressure-management-for-students-strathfield/",
+        "focus_keyword": "academic pressure management for students strathfield",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 12,
+        "detail": "12 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ],
+    "JKR Finance": [
+      {
+        "type": "blog_published",
+        "post_title": "Truck Loan Interest Rates Comparison Australia: How to Find the Best Deal",
+        "url": "https://jkrfinance.com/truck-loan-interest-rates-comparison-australia/",
+        "focus_keyword": "truck loan interest rates comparison australia",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 12,
+        "detail": "12 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ]
+  }
+}
