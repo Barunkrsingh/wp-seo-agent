@@ -1,0 +1,30 @@
+{
+  "date": "2026-12-28",
+  "sites": {
+    "Prime Mentor": [
+      {
+        "type": "blog_published",
+        "post_title": "HSC Tutoring and Mentoring Sydney: Your Path to Success",
+        "url": "https://primementor.com.au/hsc-tutoring-and-mentoring-sydney/",
+        "focus_keyword": "hsc tutoring and mentoring sydney",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 14,
+        "detail": "14 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ],
+    "JKR Finance": [
+      {
+        "type": "warning",
+        "detail": "Auto blog publish HTTP 429: "
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 12,
+        "detail": "12 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ]
+  }
+}
