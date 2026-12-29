@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-29",
+  "sites": {
+    "Prime Mentor": [
+      {
+        "type": "blog_published",
+        "post_title": "Finding the Right Maths and English Tutor Sydney NSW",
+        "url": "https://primementor.com.au/maths-and-english-tutor-sydney-nsw/",
+        "focus_keyword": "maths and english tutor sydney nsw",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 15,
+        "detail": "15 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ],
+    "JKR Finance": [
+      {
+        "type": "blog_published",
+        "post_title": "Car Finance Options for Australian Sole Traders: A Complete Guide",
+        "url": "https://jkrfinance.com/car-finance-options-for-australian-sole-traders/",
+        "focus_keyword": "car finance options for australian sole traders",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 11,
+        "detail": "11 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ]
+  }
+}
