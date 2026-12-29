@@ -1,7 +1,7 @@
 {
   "Prime Mentor": {
     "gsc_url": "sc-domain:primementor.com.au",
-    "updated_at": "2026-12-29 07:55 UTC",
+    "updated_at": "2026-12-29 17:45 UTC",
     "sitemaps": [
       {
         "path": "https://primementor.com.au/sitemap25.xml",
@@ -91,7 +91,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-23",
-        "checked_at": "2026-12-28 20:38 UTC"
+        "checked_at": "2026-12-29 17:45 UTC"
       },
       {
         "url": "https://primementor.com.au/about/",
@@ -155,7 +155,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-23",
-        "checked_at": "2026-12-28 07:47 UTC"
+        "checked_at": "2026-12-29 17:45 UTC"
       },
       {
         "url": "https://primementor.com.au/tutoring-and-academic-mentoring-in-sydney/",
@@ -163,7 +163,7 @@
         "verdict": "NEUTRAL",
         "state": "Crawled - currently not indexed",
         "last_crawl": "2026-08-23",
-        "checked_at": "2026-12-28 07:47 UTC"
+        "checked_at": "2026-12-29 17:45 UTC"
       },
       {
         "url": "https://primementor.com.au/tutoring-and-academic-mentoring-in-castle-hill/",
@@ -195,7 +195,7 @@
         "verdict": "NEUTRAL",
         "state": "Crawled - currently not indexed",
         "last_crawl": "2026-09-29",
-        "checked_at": "2026-12-28 07:47 UTC"
+        "checked_at": "2026-12-29 17:45 UTC"
       },
       {
         "url": "https://primementor.com.au/academic-mentoring-for-high-schoolers-sydney/",
@@ -219,7 +219,7 @@
         "verdict": "NEUTRAL",
         "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-28 07:47 UTC"
+        "checked_at": "2026-12-29 17:45 UTC"
       },
       {
         "url": "https://primementor.com.au/study-skills-and-organization-coaching-chatswood/",
@@ -227,7 +227,7 @@
         "verdict": "NEUTRAL",
         "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-28 07:47 UTC"
+        "checked_at": "2026-12-29 17:45 UTC"
       },
       {
         "url": "https://primementor.com.au/hsc-english-tutoring-sydney/",
@@ -243,7 +243,7 @@
         "verdict": "NEUTRAL",
         "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-28 07:47 UTC"
+        "checked_at": "2026-12-29 17:45 UTC"
       },
       {
         "url": "https://primementor.com.au/hsc-tutoring-and-mentoring-sydney/",
@@ -252,12 +252,20 @@
         "state": "URL is unknown to Google",
         "last_crawl": "",
         "checked_at": "2026-12-28 20:38 UTC"
+      },
+      {
+        "url": "https://primementor.com.au/maths-and-english-tutor-sydney-nsw/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "URL is unknown to Google",
+        "last_crawl": "",
+        "checked_at": "2026-12-29 17:45 UTC"
       }
     ]
   },
   "JKR Finance": {
     "gsc_url": "https://jkrfinance.com/",
-    "updated_at": "2026-12-29 07:56 UTC",
+    "updated_at": "2026-12-29 17:46 UTC",
     "sitemaps": [
       {
         "path": "https://jkrfinance.com/sitemap_index.xml",
@@ -303,7 +311,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-24",
-        "checked_at": "2026-12-28 07:48 UTC"
+        "checked_at": "2026-12-29 17:46 UTC"
       },
       {
         "url": "https://jkrfinance.com/blog/",
@@ -311,7 +319,7 @@
         "verdict": "NEUTRAL",
         "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-28 07:48 UTC"
+        "checked_at": "2026-12-29 17:46 UTC"
       },
       {
         "url": "https://jkrfinance.com/about/",
@@ -319,7 +327,7 @@
         "verdict": "NEUTRAL",
         "state": "Page with redirect",
         "last_crawl": "2026-12-23",
-        "checked_at": "2026-12-28 07:48 UTC"
+        "checked_at": "2026-12-29 17:46 UTC"
       },
       {
         "url": "https://jkrfinance.com/contact/",
@@ -327,7 +335,7 @@
         "verdict": "NEUTRAL",
         "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-28 07:48 UTC"
+        "checked_at": "2026-12-29 17:46 UTC"
       },
       {
         "url": "https://jkrfinance.com/personal-loans-cranbourne-fast-flexible-funding/",
@@ -471,7 +479,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-23",
-        "checked_at": "2026-12-27 23:32 UTC"
+        "checked_at": "2026-12-29 17:46 UTC"
       },
       {
         "url": "https://jkrfinance.com/my-account/",
@@ -527,7 +535,7 @@
         "verdict": "NEUTRAL",
         "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-28 07:48 UTC"
+        "checked_at": "2026-12-29 17:46 UTC"
       },
       {
         "url": "https://jkrfinance.com/truck-loan-interest-rates-comparison-australia/",
@@ -535,7 +543,7 @@
         "verdict": "NEUTRAL",
         "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-28 07:48 UTC"
+        "checked_at": "2026-12-29 17:46 UTC"
       },
       {
         "url": "https://jkrfinance.com/debt-consolidation-personal-loan-broker-victoria/",
@@ -544,6 +552,14 @@
         "state": "URL is unknown to Google",
         "last_crawl": "",
         "checked_at": "2026-12-29 07:56 UTC"
+      },
+      {
+        "url": "https://jkrfinance.com/car-finance-options-for-australian-sole-traders/",
+        "indexed": false,
+        "verdict": "NEUTRAL",
+        "state": "URL is unknown to Google",
+        "last_crawl": "",
+        "checked_at": "2026-12-29 17:46 UTC"
       }
     ]
   }
