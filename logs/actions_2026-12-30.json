@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-30",
+  "sites": {
+    "Prime Mentor": [
+      {
+        "type": "blog_published",
+        "post_title": "Finding the Best Academic Mentors in Australia for Student Success",
+        "url": "https://primementor.com.au/best-academic-mentors-in-australia/",
+        "focus_keyword": "best academic mentors in australia",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 16,
+        "detail": "16 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ],
+    "JKR Finance": [
+      {
+        "type": "blog_published",
+        "post_title": "Commercial Property Loan Brokers Cranbourne: Secure the Best Deal",
+        "url": "https://jkrfinance.com/commercial-property-loan-brokers-cranbourne/",
+        "focus_keyword": "commercial property loan brokers cranbourne",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 11,
+        "detail": "11 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ]
+  }
+}
