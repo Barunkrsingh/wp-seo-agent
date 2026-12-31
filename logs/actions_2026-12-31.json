@@ -1,0 +1,33 @@
+{
+  "date": "2026-12-31",
+  "sites": {
+    "Prime Mentor": [
+      {
+        "type": "blog_published",
+        "post_title": "Why Every Student Needs a Private Educational Coach Sydney",
+        "url": "https://primementor.com.au/private-educational-coach-sydney/",
+        "focus_keyword": "private educational coach sydney",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 17,
+        "detail": "17 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ],
+    "JKR Finance": [
+      {
+        "type": "blog_published",
+        "post_title": "Why You Need an Asset Finance Broker High Street Cranbourne",
+        "url": "https://jkrfinance.com/asset-finance-broker-high-street-cranbourne/",
+        "focus_keyword": "asset finance broker high street cranbourne",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 12,
+        "detail": "12 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ]
+  }
+}
