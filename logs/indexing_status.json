@@ -1,7 +1,7 @@
 {
   "Prime Mentor": {
     "gsc_url": "sc-domain:primementor.com.au",
-    "updated_at": "2026-12-31 17:44 UTC",
+    "updated_at": "2027-01-01 01:14 UTC",
     "sitemaps": [
       {
         "path": "https://primementor.com.au/sitemap25.xml",
@@ -91,7 +91,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-23",
-        "checked_at": "2026-12-30 23:22 UTC"
+        "checked_at": "2027-01-01 01:14 UTC"
       },
       {
         "url": "https://primementor.com.au/about/",
@@ -155,7 +155,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-23",
-        "checked_at": "2026-12-30 23:22 UTC"
+        "checked_at": "2027-01-01 01:14 UTC"
       },
       {
         "url": "https://primementor.com.au/tutoring-and-academic-mentoring-in-sydney/",
@@ -163,7 +163,7 @@
         "verdict": "NEUTRAL",
         "state": "Crawled - currently not indexed",
         "last_crawl": "2026-08-23",
-        "checked_at": "2026-12-30 23:22 UTC"
+        "checked_at": "2027-01-01 01:14 UTC"
       },
       {
         "url": "https://primementor.com.au/tutoring-and-academic-mentoring-in-castle-hill/",
@@ -187,7 +187,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-23",
-        "checked_at": "2026-12-30 12:35 UTC"
+        "checked_at": "2027-01-01 01:14 UTC"
       },
       {
         "url": "https://primementor.com.au/tutoring-academic-mentoring-balwyn/",
@@ -217,17 +217,17 @@
         "url": "https://primementor.com.au/selective-school-preparation-tutoring-epping/",
         "indexed": false,
         "verdict": "NEUTRAL",
-        "state": "URL is unknown to Google",
+        "state": "Discovered - currently not indexed",
         "last_crawl": "",
-        "checked_at": "2026-12-30 23:22 UTC"
+        "checked_at": "2027-01-01 01:14 UTC"
       },
       {
         "url": "https://primementor.com.au/study-skills-and-organization-coaching-chatswood/",
         "indexed": false,
         "verdict": "NEUTRAL",
-        "state": "URL is unknown to Google",
+        "state": "Discovered - currently not indexed",
         "last_crawl": "",
-        "checked_at": "2026-12-30 23:22 UTC"
+        "checked_at": "2027-01-01 01:14 UTC"
       },
       {
         "url": "https://primementor.com.au/hsc-english-tutoring-sydney/",
@@ -241,9 +241,9 @@
         "url": "https://primementor.com.au/academic-pressure-management-for-students-strathfield/",
         "indexed": false,
         "verdict": "NEUTRAL",
-        "state": "URL is unknown to Google",
+        "state": "Discovered - currently not indexed",
         "last_crawl": "",
-        "checked_at": "2026-12-30 23:22 UTC"
+        "checked_at": "2027-01-01 01:14 UTC"
       },
       {
         "url": "https://primementor.com.au/hsc-tutoring-and-mentoring-sydney/",
@@ -257,9 +257,9 @@
         "url": "https://primementor.com.au/maths-and-english-tutor-sydney-nsw/",
         "indexed": false,
         "verdict": "NEUTRAL",
-        "state": "URL is unknown to Google",
+        "state": "Discovered - currently not indexed",
         "last_crawl": "",
-        "checked_at": "2026-12-30 23:22 UTC"
+        "checked_at": "2027-01-01 01:14 UTC"
       },
       {
         "url": "https://primementor.com.au/best-academic-mentors-in-australia/",
@@ -281,7 +281,7 @@
   },
   "JKR Finance": {
     "gsc_url": "https://jkrfinance.com/",
-    "updated_at": "2026-12-31 17:45 UTC",
+    "updated_at": "2027-01-01 01:16 UTC",
     "sitemaps": [
       {
         "path": "https://jkrfinance.com/sitemap_index.xml",
@@ -327,7 +327,7 @@
         "verdict": "PASS",
         "state": "Submitted and indexed",
         "last_crawl": "2026-12-24",
-        "checked_at": "2026-12-30 23:23 UTC"
+        "checked_at": "2027-01-01 01:16 UTC"
       },
       {
         "url": "https://jkrfinance.com/blog/",
@@ -335,7 +335,7 @@
         "verdict": "NEUTRAL",
         "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-30 23:23 UTC"
+        "checked_at": "2027-01-01 01:16 UTC"
       },
       {
         "url": "https://jkrfinance.com/about/",
@@ -343,7 +343,7 @@
         "verdict": "NEUTRAL",
         "state": "Page with redirect",
         "last_crawl": "2026-12-23",
-        "checked_at": "2026-12-30 23:23 UTC"
+        "checked_at": "2027-01-01 01:16 UTC"
       },
       {
         "url": "https://jkrfinance.com/contact/",
@@ -351,7 +351,7 @@
         "verdict": "NEUTRAL",
         "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-30 23:23 UTC"
+        "checked_at": "2027-01-01 01:16 UTC"
       },
       {
         "url": "https://jkrfinance.com/personal-loans-cranbourne-fast-flexible-funding/",
@@ -509,9 +509,9 @@
         "url": "https://jkrfinance.com/checkout/",
         "indexed": false,
         "verdict": "NEUTRAL",
-        "state": "Discovered - currently not indexed",
+        "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-30 12:36 UTC"
+        "checked_at": "2027-01-01 01:16 UTC"
       },
       {
         "url": "https://jkrfinance.com/cart/",
@@ -551,7 +551,7 @@
         "verdict": "NEUTRAL",
         "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-30 23:23 UTC"
+        "checked_at": "2027-01-01 01:16 UTC"
       },
       {
         "url": "https://jkrfinance.com/truck-loan-interest-rates-comparison-australia/",
@@ -559,7 +559,7 @@
         "verdict": "NEUTRAL",
         "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-30 23:23 UTC"
+        "checked_at": "2027-01-01 01:16 UTC"
       },
       {
         "url": "https://jkrfinance.com/debt-consolidation-personal-loan-broker-victoria/",
@@ -575,7 +575,7 @@
         "verdict": "NEUTRAL",
         "state": "URL is unknown to Google",
         "last_crawl": "",
-        "checked_at": "2026-12-30 23:23 UTC"
+        "checked_at": "2027-01-01 01:16 UTC"
       },
       {
         "url": "https://jkrfinance.com/commercial-property-loan-brokers-cranbourne/",

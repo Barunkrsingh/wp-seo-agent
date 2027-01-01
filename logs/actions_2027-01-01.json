@@ -1,0 +1,41 @@
+{
+  "date": "2027-01-01",
+  "sites": {
+    "Prime Mentor": [
+      {
+        "type": "blog_published",
+        "post_title": "Effective Study Habits for High Schoolers Australia",
+        "url": "https://primementor.com.au/study-habits-for-high-schoolers-australia/",
+        "focus_keyword": "study habits for high schoolers australia",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 18,
+        "detail": "18 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ],
+    "JKR Finance": [
+      {
+        "type": "seo_meta_updated",
+        "post_title": "Equipment Finance Broker 3977 Australia: Powering Local Growth",
+        "url": "https://jkrfinance.com/equipment-finance-broker-3977-australia/",
+        "reason": "Page-2 Boost (Pos 47.1)",
+        "new_seo_title": "Equipment Finance Broker 3977 | JKR Finance Australia",
+        "new_meta_description": "Looking for an expert equipment finance broker in 3977 & across Australia? Access 25+ lenders for machinery & business loans. Contact JKR Finance today!"
+      },
+      {
+        "type": "blog_published",
+        "post_title": "Secure Personal Loans Cranbourne VIC: Fast Funding Solutions",
+        "url": "https://jkrfinance.com/secure-personal-loans-cranbourne-vic/",
+        "focus_keyword": "secure personal loans cranbourne vic",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 13,
+        "detail": "13 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+      }
+    ]
+  }
+}
