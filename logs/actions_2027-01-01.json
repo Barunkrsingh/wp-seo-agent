@@ -11,8 +11,8 @@
       },
       {
         "type": "gsc_unindexed_detected",
-        "count": 18,
-        "detail": "18 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+        "count": 19,
+        "detail": "19 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
       }
     ],
     "JKR Finance": [
@@ -33,8 +33,8 @@
       },
       {
         "type": "gsc_unindexed_detected",
-        "count": 13,
-        "detail": "13 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
+        "count": 14,
+        "detail": "14 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
       }
     ]
   }
