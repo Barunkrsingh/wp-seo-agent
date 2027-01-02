@@ -3,14 +3,38 @@
   "sites": {
     "Prime Mentor": [
       {
-        "type": "error",
-        "detail": "Site error: HTTPSConnectionPool(host='primementor.com.au', port=443): Max retries exceeded with url: /wp-json/wp/v2/posts?per_page=25&status=publish (Caused by ConnectTimeoutError(<HTTPSConnection(host='primementor.com.au', port=443) at 0x7f678580c1d0>, 'Connection to primementor.com.au timed out. (connect timeout=25)'))"
+        "type": "seo_meta_updated",
+        "post_title": "Academic Mentoring for High Schoolers Sydney: Your Guide",
+        "url": "https://primementor.com.au/academic-mentoring-for-high-schoolers-sydney/",
+        "reason": "Page-2 Boost (Pos 29.7)",
+        "new_seo_title": "Academic Mentoring Sydney: Guide for High Schoolers",
+        "new_meta_description": "Discover how academic mentoring in Sydney helps high schoolers beat stress and build study skills. Book a session with Prime Mentor today!"
+      },
+      {
+        "type": "blog_published",
+        "post_title": "Empowering Success Through Academic Mentoring Programs Sydney",
+        "url": "https://primementor.com.au/academic-mentoring-programs-sydney/",
+        "focus_keyword": "academic mentoring programs sydney",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 17,
+        "detail": "17 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
       }
     ],
     "JKR Finance": [
       {
-        "type": "error",
-        "detail": "Site error: HTTPSConnectionPool(host='jkrfinance.com', port=443): Max retries exceeded with url: /wp-json/wp/v2/posts?per_page=25&status=publish (Caused by ConnectTimeoutError(<HTTPSConnection(host='jkrfinance.com', port=443) at 0x7f67855d2010>, 'Connection to jkrfinance.com timed out. (connect timeout=25)'))"
+        "type": "blog_published",
+        "post_title": "Best Truck Finance Brokers in Victoria: How to Secure the Right Deal",
+        "url": "https://jkrfinance.com/best-truck-finance-brokers-in-victoria/",
+        "focus_keyword": "best truck finance brokers in victoria",
+        "has_image": true
+      },
+      {
+        "type": "gsc_unindexed_detected",
+        "count": 14,
+        "detail": "14 URL(s) need manual Request Indexing in GSC (see Indexing & Sitemaps tab)"
       }
     ]
   }
